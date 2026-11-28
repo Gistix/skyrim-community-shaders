@@ -1,6 +1,7 @@
 #include "Utils/Subrect.h"
 
 #include "../I18n/I18n.h"
+#include "Utils/UI.h"
 #include <algorithm>
 #include <imgui.h>
 
@@ -74,6 +75,8 @@ namespace Util::Subrect
 		if (a_json.contains("CropPresets") && a_json["CropPresets"].is_array()) {
 			presets.clear();
 			for (auto& entry : a_json["CropPresets"]) {
+				if (!entry.is_object())
+					continue;
 				Preset preset;
 				preset.name = entry.value("name", "Unknown");
 				if (entry.contains("uv")) {
@@ -124,14 +127,14 @@ namespace Util::Subrect
 		// Hosts that render without first calling LoadSettings would otherwise
 		// see an empty presets vector and the combo would mislabel as "(Custom)".
 		EnsureDefaultPreset();
-		if (selectedPresetIndex < 0 || selectedPresetIndex >= static_cast<int>(presets.size())) {
-			selectedPresetIndex = 0;
+		if (selectedPresetIndex >= static_cast<int>(presets.size())) {
+			selectedPresetIndex = -1;
 		}
 
 		std::string currentPreview =
-			(selectedPresetIndex >= 0 && selectedPresetIndex < static_cast<int>(presets.size())) ? presets[selectedPresetIndex].name : "(Custom)";
+			(selectedPresetIndex >= 0 && selectedPresetIndex < static_cast<int>(presets.size())) ? presets[selectedPresetIndex].name : ::T("ui.subrect.custom", "(Custom)");
 
-		if (ImGui::BeginCombo("Crop Preset", currentPreview.c_str())) {
+		if (ImGui::BeginCombo(::T("ui.subrect.crop_preset", "Crop Preset"), currentPreview.c_str())) {
 			for (int i = 0; i < static_cast<int>(presets.size()); ++i) {
 				const bool isSelected = selectedPresetIndex == i;
 				if (ImGui::Selectable(presets[i].name.c_str(), isSelected)) {
@@ -144,9 +147,9 @@ namespace Util::Subrect
 			ImGui::EndCombo();
 		}
 
-		ImGui::InputText("Save As", newPresetName, sizeof(newPresetName));
+		ImGui::InputText(::T("ui.subrect.save_as", "Save As"), newPresetName, sizeof(newPresetName));
 		ImGui::SameLine();
-		if (ImGui::Button("Save Preset")) {
+		if (Util::Button(::T("ui.subrect.save_preset", "Save Preset"))) {
 			std::string presetName = newPresetName;
 			if (!presetName.empty()) {
 				presets.push_back(Preset{ .name = presetName, .uv = currentUV });
@@ -157,22 +160,22 @@ namespace Util::Subrect
 
 		if (selectedPresetIndex > 0) {
 			ImGui::SameLine();
-			if (ImGui::Button("Delete Preset")) {
+			if (Util::Button(::T("ui.subrect.delete_preset", "Delete Preset"))) {
 				presets.erase(presets.begin() + selectedPresetIndex);
 				ApplyPreset(0);
 			}
 		}
 
 		ImGui::SameLine();
-		if (ImGui::Button("Reset Crop")) {
+		if (Util::Button(::T("ui.subrect.reset_crop", "Reset Crop"))) {
 			ApplyPreset(0);
 		}
 
 		ImGui::Spacing();
 		ImGui::PushItemWidth(250.0f);
 		bool changed = false;
-		changed |= ImGui::SliderFloat2("Position UV (X, Y)", &currentUV.x, 0.0f, 1.0f, "%.3f");
-		changed |= ImGui::SliderFloat2("Size UV (W, H)", &currentUV.w, 0.01f, 1.0f, "%.3f");
+		changed |= ImGui::SliderFloat2(::T("ui.subrect.position_uv", "Position UV (X, Y)"), &currentUV.x, 0.0f, 1.0f, "%.3f");
+		changed |= ImGui::SliderFloat2(::T("ui.subrect.size_uv", "Size UV (W, H)"), &currentUV.w, 0.01f, 1.0f, "%.3f");
 		ImGui::PopItemWidth();
 
 		if (changed) {
@@ -181,10 +184,10 @@ namespace Util::Subrect
 		}
 
 		ImGui::Spacing();
-		ImGui::Text("Interactive Cropping (Drag on the image to select)");
+		ImGui::Text("%s", ::T("ui.subrect.interactive_cropping", "Interactive Cropping (Drag on the image to select)"));
 
 		if (!previewSrv || !previewTexture) {
-			ImGui::TextDisabled("Preview unavailable.");
+			ImGui::TextDisabled("%s", ::T("ui.subrect.preview_unavailable", "Preview unavailable."));
 			return;
 		}
 
@@ -246,7 +249,7 @@ namespace Util::Subrect
 		ImVec2 pMin(cursorPos.x + currentUV.x * imageSize.x, cursorPos.y + currentUV.y * imageSize.y);
 		ImVec2 pMax(cursorPos.x + (currentUV.x + currentUV.w) * imageSize.x,
 			cursorPos.y + (currentUV.y + currentUV.h) * imageSize.y);
-		drawList->AddRect(pMin, pMax, IM_COL32(0, 255, 0, 255), 0.0f, 0, 2.0f);
+		drawList->AddRect(pMin, pMax, ImGui::GetColorU32(IM_COL32(0, 255, 0, 255)), 0.0f, 0, 2.0f);
 	}
 
 	PixelRegion Controller::GetPixelRegion(uint32_t width, uint32_t height) const

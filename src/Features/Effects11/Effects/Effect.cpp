@@ -6,12 +6,14 @@
 #include <DirectXTex.h>
 
 #include "../ENBExtender.h"
+#include "../IniSerialization.h"
+#include "../Overlays/PresetOverlays.h"
 #include "../PresetManager.h"
 #include "../TextureManager.h"
-#include "Globals.h"
-#include "State.h"
 #include "Features/Effects11/SettingsPatches.h"
 #include "Features/Effects11/ShaderPatches.h"
+#include "Globals.h"
+#include "State.h"
 
 std::filesystem::path Effect::GetFilePath() const
 {
@@ -24,6 +26,10 @@ bool Effect::Load()
 
 	if (!std::filesystem::exists(iniPath)) {
 		logger::info("[EFFECTS11] Could not find ini file '{}' for effect '{}', using defaults", iniPath.string(), GetName());
+		// Patches force off preset effects that clash with Community Shaders, so they apply without an ini too
+		Util::SettingsPatches::Apply(*this);
+		CaptureBaseValues();
+		CaptureSavedValues();
 		return true;
 	}
 
@@ -39,18 +45,7 @@ bool Effect::Load()
 		const char* p = keysBuf.data();
 		while (p < keysBuf.data() + keysLen && *p) {
 			std::string iniKey(p);
-			std::string normalized;
-			for (size_t ci = 0; ci < iniKey.size(); ++ci) {
-				if (iniKey[ci] == ' ' && ci + 1 < iniKey.size() && iniKey[ci + 1] == '.')
-					continue;
-				if (iniKey[ci] == '.' && ci + 1 < iniKey.size() && iniKey[ci + 1] == ' ') {
-					normalized += '.';
-					++ci;
-					continue;
-				}
-				normalized += iniKey[ci];
-			}
-			normalizedIniKeys[normalized] = iniKey;
+			normalizedIniKeys[NormalizeIniKey(iniKey)] = iniKey;
 			p += iniKey.size() + 1;
 		}
 	}
@@ -71,12 +66,13 @@ bool Effect::Load()
 
 		bool isPerComponent = IsPerComponentVector(uiVar);
 		if (isPerComponent) {
-			static const char* suffixes[] = { "X", "Y", "Z", "W" };
-			int numComponents = (uiVar.type == UIVariableType::Float2) ? 2 : (uiVar.type == UIVariableType::Float3) ? 3 : 4;
+			int numComponents = (uiVar.type == UIVariableType::Float2) ? 2 : (uiVar.type == UIVariableType::Float3) ? 3 :
+			                                                                                                          4;
 			for (int i = 0; i < numComponents; ++i) {
-				std::string compKey = iniKey + suffixes[i];
+				std::string compKey = iniKey + kComponentSuffixes[i];
 				auto* realKey = findIniKey(compKey);
-				if (!realKey) realKey = &compKey;
+				if (!realKey)
+					realKey = &compKey;
 				std::vector<char> valueBuffer(1024);
 				DWORD result = GetPrivateProfileStringA(section.c_str(), realKey->c_str(), "", valueBuffer.data(), 1024, iniPath.string().c_str());
 				if (result > 0) {
@@ -89,7 +85,8 @@ bool Effect::Load()
 				uiVar.effectVariable->AsVector()->SetFloatVector(uiVar.vectorValue);
 		} else {
 			auto* realKey = findIniKey(iniKey);
-			if (!realKey) realKey = &iniKey;
+			if (!realKey)
+				realKey = &iniKey;
 			std::vector<char> valueBuffer(1024);
 			DWORD result = GetPrivateProfileStringA(section.c_str(), realKey->c_str(), "", valueBuffer.data(), 1024, iniPath.string().c_str());
 			if (result > 0) {
@@ -110,24 +107,82 @@ bool Effect::Load()
 	}
 
 	Util::SettingsPatches::Apply(*this);
+	CaptureBaseValues();
+	CaptureSavedValues();
 
 	logger::debug("[EFFECTS11] Loaded settings from '{}' for effect '{}'", iniPath.string(), GetName());
 	return true;
 }
 
-void Effect::Save()
+void Effect::CaptureBaseValue(UIVariable& uiVar)
 {
-	// Nothing loaded means nothing to persist; writing would leave stub ini files in the preset
-	if (!IsCompiled())
+	if (uiVar.type == UIVariableType::Float)
+		uiVar.baseFloatValue = uiVar.floatValue;
+	std::copy(std::begin(uiVar.vectorValue), std::end(uiVar.vectorValue), std::begin(uiVar.baseVectorValue));
+}
+
+void Effect::CaptureDefaultValue(UIVariable& uiVar)
+{
+	// #define-backed values are read from the preset ini while preprocessing, so they have no shader default
+	if (uiVar.isLabel || uiVar.isDefine || !uiVar.effectVariable)
 		return;
+	switch (uiVar.type) {
+	case UIVariableType::Float:
+		uiVar.defaultFloatValue = uiVar.floatValue;
+		break;
+	case UIVariableType::Int:
+		uiVar.defaultIntValue = uiVar.intValue;
+		break;
+	case UIVariableType::Bool:
+		uiVar.defaultBoolValue = uiVar.boolValue;
+		break;
+	default:
+		std::copy(std::begin(uiVar.vectorValue), std::end(uiVar.vectorValue), std::begin(uiVar.defaultVectorValue));
+		break;
+	}
+	uiVar.hasDefaultValue = true;
+}
 
-	std::filesystem::path iniPath = PresetManager::GetSingleton().GetENBSeriesPath() / (GetName() + ".ini");
+bool Effect::RestoreDefaultValue(UIVariable& uiVar)
+{
+	if (!uiVar.hasDefaultValue)
+		return false;
+	switch (uiVar.type) {
+	case UIVariableType::Float:
+		uiVar.floatValue = uiVar.defaultFloatValue;
+		break;
+	case UIVariableType::Int:
+		uiVar.intValue = uiVar.defaultIntValue;
+		break;
+	case UIVariableType::Bool:
+		uiVar.boolValue = uiVar.defaultBoolValue;
+		break;
+	default:
+		std::copy(std::begin(uiVar.defaultVectorValue), std::end(uiVar.defaultVectorValue), std::begin(uiVar.vectorValue));
+		break;
+	}
+	return true;
+}
 
-	std::string section = GetName();
-	std::transform(section.begin(), section.end(), section.begin(), ::toupper);
+void Effect::CaptureBaseValues()
+{
+	for (auto& uiVar : uiVariables)
+		CaptureBaseValue(uiVar);
+}
 
+std::vector<std::pair<std::string, std::string>> Effect::SerializeValues() const
+{
+	std::vector<std::pair<std::string, std::string>> values;
+	std::unordered_map<std::string, size_t> indexByKey;
+	// Variables can share an ini key; the last one written wins, as it did on disk
+	const auto add = [&](std::string key, std::string value) {
+		if (const auto [existing, inserted] = indexByKey.try_emplace(key, values.size()); !inserted)
+			values[existing->second].second = std::move(value);
+		else
+			values.emplace_back(std::move(key), std::move(value));
+	};
 	for (const auto& uiVar : uiVariables) {
-		if (uiVar.isLabel)
+		if (uiVar.isLabel || uiVar.isPatched)
 			continue;
 		if (!uiVar.effectVariable && !uiVar.isDefine)
 			continue;
@@ -135,60 +190,78 @@ void Effect::Save()
 		if (iniKey.empty())
 			continue;
 
-		std::string value;
+		const bool useBase = IsWeatherSeparated(uiVar);
+		const float* vectorValue = useBase ? uiVar.baseVectorValue : uiVar.vectorValue;
 
 		switch (uiVar.type) {
 		case UIVariableType::Float:
-			value = std::to_string(uiVar.floatValue);
+			add(std::move(iniKey), Effects11Util::Ini::FormatFloat(useBase ? uiVar.baseFloatValue : uiVar.floatValue));
 			break;
 		case UIVariableType::Int:
-			value = std::to_string(uiVar.intValue);
+			add(std::move(iniKey), std::to_string(uiVar.intValue));
 			break;
 		case UIVariableType::Bool:
-			value = uiVar.boolValue ? "true" : "false";
+			add(std::move(iniKey), uiVar.boolValue ? "true" : "false");
 			break;
 		case UIVariableType::Float2:
 		case UIVariableType::Float3:
 		case UIVariableType::Float4:
-			if (IsPerComponentVector(uiVar)) {
-				static const char* suffixes[] = { "X", "Y", "Z", "W" };
-				int numComponents = (uiVar.type == UIVariableType::Float2) ? 2 : (uiVar.type == UIVariableType::Float3) ? 3 : 4;
-				for (int i = 0; i < numComponents; ++i) {
-					std::string compKey = iniKey + suffixes[i];
-					std::string compValue = std::to_string(uiVar.vectorValue[i]);
-					BOOL compResult = WritePrivateProfileStringA(section.c_str(), compKey.c_str(), compValue.c_str(), iniPath.string().c_str());
-					if (!compResult)
-						logger::warn("[EFFECTS11] Failed to write key '{}' to ini file '{}'", compKey, iniPath.string());
+			{
+				const int numComponents = GetComponentCount(uiVar.type);
+				if (IsPerComponentVector(uiVar)) {
+					for (int i = 0; i < numComponents; ++i)
+						add(iniKey + kComponentSuffixes[i], Effects11Util::Ini::FormatFloat(vectorValue[i]));
+				} else {
+					add(std::move(iniKey), Effects11Util::Ini::FormatFloatList({ vectorValue, static_cast<size_t>(numComponents) }));
 				}
-				continue;
-			} else {
-				std::ostringstream oss;
-				int numComponents = (uiVar.type == UIVariableType::Float2) ? 2 : (uiVar.type == UIVariableType::Float3) ? 3 : 4;
-
-				std::copy(uiVar.vectorValue, uiVar.vectorValue + numComponents - 1,
-					std::ostream_iterator<float>(oss, ", "));
-				oss << uiVar.vectorValue[numComponents - 1];
-
-				value = oss.str();
+				break;
 			}
-			break;
-		}
-
-		BOOL result = WritePrivateProfileStringA(section.c_str(), iniKey.c_str(), value.c_str(), iniPath.string().c_str());
-		if (!result) {
-			logger::warn("[EFFECTS11] Failed to write key '{}' to ini file '{}'", iniKey, iniPath.string());
 		}
 	}
+	add("TECHNIQUE", std::to_string(selectedTechniqueIndex + 1u));
+	return values;
+}
 
-	std::string techniqueValue = std::to_string(selectedTechniqueIndex + 1u);
-	BOOL techniqueResult = WritePrivateProfileStringA(section.c_str(), "TECHNIQUE", techniqueValue.c_str(), iniPath.string().c_str());
-	if (!techniqueResult) {
-		logger::warn("[EFFECTS11] Failed to write TECHNIQUE key to ini file '{}'", iniPath.string());
+void Effect::CaptureSavedValues()
+{
+	savedValues.clear();
+	for (auto& [key, value] : SerializeValues())
+		savedValues.insert_or_assign(std::move(key), std::move(value));
+}
+
+bool Effect::Save()
+{
+	// Nothing loaded means nothing to persist; writing would leave stub ini files in the preset
+	if (!IsCompiled())
+		return true;
+	assert(!Overlays::Manager::GetSingleton().IsApplied() && "save inside Overlays::Manager::RemovedScope");
+
+	const std::string iniPath = (PresetManager::GetSingleton().GetENBSeriesPath() / (GetName() + ".ini")).string();
+
+	std::string section = GetName();
+	std::transform(section.begin(), section.end(), section.begin(), ::toupper);
+
+	bool ok = true;
+	size_t written = 0;
+	for (auto& [key, value] : SerializeValues()) {
+		if (const auto saved = savedValues.find(key); saved != savedValues.end() && saved->second == value)
+			continue;
+		if (!WritePrivateProfileStringA(section.c_str(), key.c_str(), value.c_str(), iniPath.c_str())) {
+			logger::warn("[EFFECTS11] Failed to write key '{}' to ini file '{}'", key, iniPath);
+			ok = false;
+			continue;
+		}
+		savedValues.insert_or_assign(std::move(key), std::move(value));
+		++written;
 	}
 
-	WritePrivateProfileStringA(NULL, NULL, NULL, iniPath.string().c_str());
+	if (written > 0) {
+		WritePrivateProfileStringA(NULL, NULL, NULL, iniPath.c_str());
+		logger::info("[EFFECTS11] Saved {} setting(s) to '{}' for effect '{}'", written, iniPath, GetName());
+	}
 
-	logger::info("[EFFECTS11] Saved settings to '{}' for effect '{}'", iniPath.string(), GetName());
+	ok &= SaveWeatherOverrides();
+	return ok;
 }
 
 bool Effect::Apply()
@@ -220,14 +293,17 @@ bool Effect::Apply()
 
 	CreateEffectTextures();
 
+	for (const auto& entry : techniques)
+		for (const auto& info : entry.second)
+			if (!info.renderTargetName.empty() && !effectTextureCache.contains(info.renderTargetName))
+				GetCachedCommonTexture(info.renderTargetName);
+
 	logger::info("[EFFECTS11] Successfully applied effect '{}'", GetName());
 	return true;
 }
 
 void Effect::Unload()
 {
-	effect = nullptr;
-
 	techniques.clear();
 	variables.clear();
 	customTextureCache.clear();
@@ -243,6 +319,8 @@ void Effect::Unload()
 	sourceOrderMap.clear();
 
 	ClearVariableCache();
+
+	effect = nullptr;
 
 	filePresent = false;
 	errors.clear();
@@ -279,6 +357,18 @@ bool Effect::LoadFXFile()
 	}
 	mainFile.close();
 
+	if (ENBExtender::IsEncryptedSource(sourceCode)) {
+		uiDefines.clear();
+		std::string error;
+		if (!ENBExtender::CreateEncryptedEffect(filePath, effect, error)) {
+			errors.push_back(error);
+			return false;
+		}
+		ReflectCompiledEffect();
+		ENBExtender::ResolveCompiledGroups(*this, filePath.parent_path() / (GetName() + ".ini"));
+		logger::info("[EFFECTS11] Loaded encrypted FX file through ENB Extender: {}", filePath.string());
+		return true;
+	}
 
 	auto enbseriesPath = filePath.parent_path();
 	auto iniFilePath = enbseriesPath / (GetName() + ".ini");
@@ -320,13 +410,14 @@ bool Effect::LoadFXFile()
 	auto preprocess = [&](const std::string& source, ID3DInclude* include) -> std::string {
 		winrt::com_ptr<ID3DBlob> blob, err;
 		if (FAILED(D3DPreprocess(source.c_str(), source.size(), filePathStr.c_str(),
-				nullptr, include, blob.put(), err.put())) || !blob)
+				nullptr, include, blob.put(), err.put())) ||
+			!blob)
 			return {};
 		return { static_cast<const char*>(blob->GetBufferPointer()), blob->GetBufferSize() };
 	};
 
 	auto tryPreprocessAndCompile = [&](const std::string& source, ID3DInclude* include,
-		const std::vector<std::string>& extraStringifyMacros = {}) -> bool {
+									   const std::vector<std::string>& extraStringifyMacros = {}) -> bool {
 		auto pp = preprocess(source, include);
 		if (pp.empty())
 			return false;
@@ -393,15 +484,20 @@ bool Effect::LoadFXFile()
 		}
 	}
 
+	ReflectCompiledEffect();
+
+	logger::info("[EFFECTS11] Successfully loaded FX file: {}", filePathStr);
+	return true;
+}
+
+void Effect::ReflectCompiledEffect()
+{
 	EnumerateAllVariables();
 	SetupCustomTextures();
 	LoadTechniques();
 	LoadUITechniques();
 
 	LoadUIVariables();
-
-	logger::info("[EFFECTS11] Successfully loaded FX file: {}", filePathStr);
-	return true;
 }
 
 Effect::TechniqueSequenceResult Effect::ExecuteTechniqueSequence(const std::string& a_baseTechniqueName, ID3D11ShaderResourceView* a_input, TextureManager::Texture& a_output, TextureManager::Texture& a_temp)
@@ -425,7 +521,9 @@ Effect::TechniqueSequenceResult Effect::ExecuteTechniqueSequence(const std::stri
 
 	uint32_t swapCounter = 0;
 	uint32_t passOffset = 0;
+	bool wroteChain = false;
 	bool targetInOutput = false;
+	bool targetInTemp = false;
 
 	ID3D11ShaderResourceView* inputSRV = nullptr;
 	ID3D11RenderTargetView* outputRTV = nullptr;
@@ -459,28 +557,35 @@ Effect::TechniqueSequenceResult Effect::ExecuteTechniqueSequence(const std::stri
 			swapCounter++;
 		}
 
-		targetInOutput = (outputRTV == a_output.rtv.get());
-
 		if (sourceTexture && sourceTexture->IsValid())
 			sourceTexture->AsShaderResource()->SetResource(inputSRV);
 
 		RenderPasses(techniqueInfo.technique.get(), outputRTV, passOffset);
 		passOffset += techniqueInfo.passCount;
+
+		// A technique with a RenderTarget annotation writes a side target and leaves the chain result
+		// where it was. Callers swap textures on this result, so report only chain writes.
+		if (outputRTV == a_output.rtv.get() || outputRTV == a_temp.rtv.get()) {
+			wroteChain = true;
+			targetInOutput = (outputRTV == a_output.rtv.get());
+			targetInTemp = !targetInOutput;
+		}
 	}
 
-	return { true, targetInOutput };
+	return { wroteChain, targetInOutput, targetInTemp };
 }
 
-void Effect::ExecuteTechnique(const std::string& techniqueName, TextureManager::Texture& output)
+bool Effect::ExecuteTechnique(const std::string& techniqueName, TextureManager::Texture& output)
 {
 	if (!IsCompiled() || !effect)
-		return;
+		return false;
 
 	auto technique = effect->GetTechniqueByName(techniqueName.c_str());
 	if (!technique || !technique->IsValid())
-		return;
+		return false;
 
 	RenderPasses(technique, output.rtv.get());
+	return true;
 }
 
 void Effect::SetupCustomTextures()
@@ -513,8 +618,9 @@ ID3D11ShaderResourceView* Effect::LoadTextureFromFile(const std::string& filenam
 
 	DirectX::ScratchImage image;
 	HRESULT hr = DirectX::LoadFromDDSFile(filepath.c_str(), DirectX::DDS_FLAGS_NONE, nullptr, image);
+	// PNG color-space metadata must not add hardware sRGB decoding to preset LUT values.
 	if (FAILED(hr))
-		hr = DirectX::LoadFromWICFile(filepath.c_str(), DirectX::WIC_FLAGS_NONE, nullptr, image);
+		hr = DirectX::LoadFromWICFile(filepath.c_str(), DirectX::WIC_FLAGS_IGNORE_SRGB, nullptr, image);
 	if (SUCCEEDED(hr))
 		hr = DirectX::CreateShaderResourceView(device, image.GetImages(), image.GetImageCount(), image.GetMetadata(), srv.put());
 
@@ -522,6 +628,11 @@ ID3D11ShaderResourceView* Effect::LoadTextureFromFile(const std::string& filenam
 		logger::error("[EFFECTS11] Failed to load texture file: {} (HRESULT: 0x{:08X})", filepath.string(), static_cast<uint32_t>(hr));
 		return nullptr;
 	}
+
+	winrt::com_ptr<ID3D11Resource> textureResource;
+	srv->GetResource(textureResource.put());
+	Util::SetResourceName(textureResource.get(), "Effects11::%s", filename.c_str());
+	Util::SetResourceName(srv.get(), "Effects11::%s SRV", filename.c_str());
 
 	customTextureCache[filename] = srv;
 	return srv.get();
@@ -652,7 +763,6 @@ void Effect::LoadUITechniques()
 		selectedTechniqueIndex = defaultIndex;
 }
 
-
 ID3D11RenderTargetView* Effect::GetRenderTargetView(const std::string& renderTargetName, ID3D11RenderTargetView* fallback)
 {
 	if (renderTargetName.empty())
@@ -710,6 +820,7 @@ void Effect::LoadUIVariables()
 		UIVariable uiVar = {};
 		if (ENBExtender::CreateUIVariable(uiVar, variable, varDesc, typeDesc, groupStack, *this)) {
 			LoadUIVariableValue(uiVar);
+			CaptureDefaultValue(uiVar);
 			uiVariables.push_back(std::move(uiVar));
 		}
 	}
@@ -737,10 +848,29 @@ static std::string ReadAnnotationValue(ID3DX11EffectVariable* annotation)
 		D3DX11_EFFECT_TYPE_DESC typeDesc;
 		if (annType && SUCCEEDED(annType->GetDesc(&typeDesc))) {
 			switch (typeDesc.Type) {
-			case D3D_SVT_INT: { int v; if (SUCCEEDED(scalarVar->GetInt(&v))) return std::to_string(v); break; }
-			case D3D_SVT_FLOAT: { float v; if (SUCCEEDED(scalarVar->GetFloat(&v))) return std::to_string(v); break; }
-			case D3D_SVT_BOOL: { bool v; if (SUCCEEDED(scalarVar->GetBool(&v))) return std::to_string(v ? 1 : 0); break; }
-			default: break;
+			case D3D_SVT_INT:
+				{
+					int v;
+					if (SUCCEEDED(scalarVar->GetInt(&v)))
+						return std::to_string(v);
+					break;
+				}
+			case D3D_SVT_FLOAT:
+				{
+					float v;
+					if (SUCCEEDED(scalarVar->GetFloat(&v)))
+						return std::to_string(v);
+					break;
+				}
+			case D3D_SVT_BOOL:
+				{
+					bool v;
+					if (SUCCEEDED(scalarVar->GetBool(&v)))
+						return std::to_string(v ? 1 : 0);
+					break;
+				}
+			default:
+				break;
 			}
 		}
 		int intValue;
@@ -797,7 +927,14 @@ std::string Effect::GetGroupAnnotation(ID3DX11EffectGroup* group, const std::str
 bool Effect::IsPerComponentVector(const UIVariable& uiVar)
 {
 	return (uiVar.type == UIVariableType::Float2 || uiVar.type == UIVariableType::Float3 || uiVar.type == UIVariableType::Float4) &&
-		uiVar.widgetType != UIWidgetType::Color;
+	       uiVar.widgetType != UIWidgetType::Color;
+}
+
+int Effect::GetComponentCount(UIVariableType type)
+{
+	return type == UIVariableType::Float ? 1 : type == UIVariableType::Float2 ? 2 :
+	                                       type == UIVariableType::Float3     ? 3 :
+	                                                                            4;
 }
 
 std::string Effect::GetVariableIniKey(const UIVariable& uiVar)
@@ -805,6 +942,23 @@ std::string Effect::GetVariableIniKey(const UIVariable& uiVar)
 	if (!uiVar.uniqueName.empty())
 		return uiVar.uniqueName;
 	return uiVar.group.empty() ? uiVar.displayName : uiVar.group + "." + uiVar.displayName;
+}
+
+std::string Effect::NormalizeIniKey(std::string_view key)
+{
+	std::string normalized;
+	normalized.reserve(key.size());
+	for (size_t i = 0; i < key.size(); ++i) {
+		if (key[i] == ' ' && i + 1 < key.size() && key[i + 1] == '.')
+			continue;
+		if (key[i] == '.' && i + 1 < key.size() && key[i + 1] == ' ') {
+			normalized += '.';
+			++i;
+			continue;
+		}
+		normalized += key[i];
+	}
+	return normalized;
 }
 
 void Effect::LoadUIVariableValue(UIVariable& uiVar)
@@ -860,7 +1014,8 @@ void Effect::LoadVariableFromString(UIVariable& uiVar, const std::string& value)
 		case UIVariableType::Float4:
 			{
 				std::istringstream ss(value);
-				int numComponents = (uiVar.type == UIVariableType::Float2) ? 2 : (uiVar.type == UIVariableType::Float3) ? 3 : 4;
+				int numComponents = (uiVar.type == UIVariableType::Float2) ? 2 : (uiVar.type == UIVariableType::Float3) ? 3 :
+				                                                                                                          4;
 				for (int i = 0; i < numComponents; ++i) {
 					char sep;
 					ss >> uiVar.vectorValue[i];
@@ -900,7 +1055,6 @@ void Effect::UpdateUIVariables()
 			break;
 		}
 	}
-
 }
 
 void Effect::RenderImGui()
@@ -1011,30 +1165,7 @@ bool Effect::SetVectorVariable(const std::string& variableName, const void* data
 
 TextureManager::Texture Effect::CreateTexture(uint32_t width, uint32_t height, DXGI_FORMAT format, const std::string& debugName)
 {
-	auto device = globals::d3d::device;
-
-	D3D11_TEXTURE2D_DESC texDesc = {};
-	texDesc.Width = width;
-	texDesc.Height = height;
-	texDesc.MipLevels = 1;
-	texDesc.ArraySize = 1;
-	texDesc.Format = format;
-	texDesc.SampleDesc.Count = 1;
-	texDesc.Usage = D3D11_USAGE_DEFAULT;
-	texDesc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-
-	TextureManager::Texture texture{};
-	DX::ThrowIfFailed(device->CreateTexture2D(&texDesc, nullptr, texture.texture.put()));
-	DX::ThrowIfFailed(device->CreateRenderTargetView(texture.texture.get(), nullptr, texture.rtv.put()));
-	DX::ThrowIfFailed(device->CreateShaderResourceView(texture.texture.get(), nullptr, texture.srv.put()));
-
-	if (!debugName.empty()) {
-		Util::SetResourceName(texture.texture.get(), (debugName).c_str());
-		Util::SetResourceName(texture.rtv.get(), (debugName + " RTV").c_str());
-		Util::SetResourceName(texture.srv.get(), (debugName + " SRV").c_str());
-	}
-
-	return texture;
+	return TextureManager::CreateTexture(width, height, format, debugName);
 }
 
 std::string Effect::GetSelectedTechnique() const

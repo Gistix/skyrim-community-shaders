@@ -37,9 +37,7 @@ public:
 	{
 		bool Enabled = true;
 		CreationEngineRaytracing::RaytracingSettings RaytracingSettings;
-		CreationEngineRaytracing::GeneralSettings GeneralSettings{
-			.Mode = CreationEngineRaytracing::Mode::GlobalIllumination
-		};
+		CreationEngineRaytracing::GeneralSettings GeneralSettings = { .Mode = CreationEngineRaytracing::Mode::GlobalIllumination };
 		CreationEngineRaytracing::NRDSettings NRDSettings;
 		CreationEngineRaytracing::NRDReblurSettings NRDReblurSettings;
 		CreationEngineRaytracing::NRDRelaxSettings NRDRelaxSettings;

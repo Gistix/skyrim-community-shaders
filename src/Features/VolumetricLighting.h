@@ -10,6 +10,8 @@ public:
 		int32_t Width = 320;
 		int32_t Height = 192;
 		int32_t Depth = 90;
+
+		bool operator==(const TextureSize&) const = default;
 	};
 
 	struct Settings
@@ -20,6 +22,8 @@ public:
 		bool InteriorEnabled = true;
 		int32_t InteriorQuality = 2;
 		TextureSize InteriorCustomSize;
+
+		bool operator==(const Settings&) const = default;
 	};
 
 	Settings settings;
@@ -91,16 +95,28 @@ public:
 	RE::BSImagespaceShader* GetOrCreateBlurVCS(RE::BSComputeShader* computeShader);
 	/** @brief Binds the screen dimensions constant buffer to compute shader slot 1. */
 	void SetDimensionsCB() const;
+	/** @brief Binds (or clears, when \p bind is false) the Physical Sky cloud shadow inputs of the generate pass. */
+	void SetGenerateResources(bool bind) const;
 	/**
-	 * @brief Calculates the thread group count for the horizontal blur dispatch.
+	 * @brief Calculates the thread group counts for the horizontal blur dispatch.
+	 *
+	 * Both axes are sized from the dynamic resolution render area so the blur never
+	 * touches the stale region outside it.
+	 *
 	 * @param threadGroupCountX Output parameter set to the required X thread group count.
+	 * @param threadGroupCountY Output parameter set to the number of rows to blur.
 	 */
-	void SetGroupCountsHCS(uint32_t& threadGroupCountX) const;
+	void SetGroupCountsHCS(uint32_t& threadGroupCountX, uint32_t& threadGroupCountY) const;
 	/**
-	 * @brief Calculates the thread group count for the vertical blur dispatch.
+	 * @brief Calculates the thread group counts for the vertical blur dispatch.
+	 *
+	 * Both axes are sized from the dynamic resolution render area so the blur never
+	 * touches the stale region outside it.
+	 *
+	 * @param threadGroupCountX Output parameter set to the number of columns to blur.
 	 * @param threadGroupCountY Output parameter set to the required Y thread group count.
 	 */
-	void SetGroupCountsVCS(uint32_t& threadGroupCountY) const;
+	void SetGroupCountsVCS(uint32_t& threadGroupCountX, uint32_t& threadGroupCountY) const;
 
 private:
 	struct VolumetricLightingDescriptor
@@ -112,6 +128,8 @@ private:
 	void DrawVolumetricLightingSettings(int32_t& quality, TextureSize& customSize, bool isInterior, bool inLocationType);
 	TextureSize& FetchCurrentSizeInUnits(bool interior);
 	void SetupVL();
+	/** @brief Pushes the settings to the game if they differ from \p previous, so presets and resets apply without a manual toggle. */
+	void ApplyIfChanged(const Settings& previous);
 
 	enum class Quality : uint8_t
 	{
@@ -136,6 +154,13 @@ private:
 	bool inInterior = false;
 	bool inInteriorWithSun = false;
 
+	/**
+	 * @brief Bounds of the dynamic resolution render area, in pixels.
+	 *
+	 * The blur targets are allocated at the full screen size but only the top-left
+	 * dynamic resolution region holds valid data, so these are the clamp bounds the
+	 * blur shaders sample against.
+	 */
 	struct VLData
 	{
 		int32_t screenX;
@@ -144,11 +169,21 @@ private:
 		int32_t screenYMin1;
 	};
 	VLData vlData = VLData();
+
+	// Full (non-dynamic) screen size, tracked separately so the cached blur shaders are
+	// only invalidated on an actual resolution change and not every dynamic resolution step.
+	int32_t fullScreenX = 0;
+	int32_t fullScreenY = 0;
 	ConstantBuffer* vlDataCB = nullptr;
 
 	static constexpr int32_t BlurThreadGroupSizeX = 256;
 	static constexpr int32_t BlurThreadGroupSizeY = 256;
 	static constexpr int32_t BlurWindow = 12;
+
+	// Registers declared by FrameBuffer.hlsli and PhysicalSky/ShadowVolume.hlsli / Common.hlsli
+	static constexpr uint32_t PerFrameSlot = 12;
+	static constexpr uint32_t CloudShadowMeanSlot = 69;
+	static constexpr uint32_t CloudShadowVolumeSlot = 112;
 
 	RE::BSImagespaceShader* generateCS = nullptr;
 	RE::BSImagespaceShader* raymarchCS = nullptr;

@@ -18,6 +18,8 @@
  */
 
 #include "PerformanceOverlay.h"
+#include "CSEditor/Browser/BrowserWidgets.h"
+#include "CSEditor/SceneManager/SceneSettingsManager.h"
 #include "Feature.h"
 #include "Features/PerformanceOverlay/ABTesting/ABTestAggregator.h"
 #include "Features/PerformanceOverlay/ABTesting/ABTesting.h"
@@ -25,12 +27,14 @@
 #include "Features/Upscaling/Streamline.h"
 #include "Globals.h"
 #include "I18n/I18n.h"
+#include "IconsTabler.h"
 #include "Menu.h"
 #include "Menu/ProfilingRenderer.h"
 #include "State.h"
 #include "Utils/FileSystem.h"
 #include "Utils/Format.h"
 #include "Utils/Game.h"
+#include "Utils/UI.h"
 
 #define I18N_KEY_PREFIX "feature.perf_overlay."
 
@@ -88,16 +92,23 @@ auto MakeMetricColumn(const auto& theme, auto valueGetter, auto colorGetter, aut
 }
 
 // --- Helper Functions ---
+/** @brief Smoothed CPU wait in Present, capped at the unattributed frame time it is carved from. */
+static float CalculatePresentTime(float unattributedTime)
+{
+	return std::min(globals::state->smoothPresentTimeMs, std::max(0.0f, unattributedTime));
+}
+
 /**
   * @brief Calculates summary data (Other frame time, percentages, cost per call) from measured sum
   * @param smoothedFrameTime The total smoothed frame time
   * @param measuredSum The sum of measured frame times
-  * @return Tuple of (otherFrameTime, otherPercent, totalCostPerCall)
+  * @return Tuple of (otherFrameTime excluding Present and clamped at zero, otherPercent, totalCostPerCall)
   */
 static std::tuple<float, float, float> CalculateSummaryData(float smoothedFrameTime, float measuredSum)
 {
 	float totalSmoothedDrawCalls = globals::state->GetTotalSmoothedDrawCalls();
-	float otherFrameTime = Util::CalculateOtherFrameTime(smoothedFrameTime, measuredSum);
+	float unattributedTime = Util::CalculateOtherFrameTime(smoothedFrameTime, measuredSum);
+	float otherFrameTime = std::max(0.0f, unattributedTime - CalculatePresentTime(unattributedTime));
 	float otherPercent = Util::CalculatePercentage(otherFrameTime, smoothedFrameTime);
 	float totalCostPerCall = Util::CalculateCostPerCall(smoothedFrameTime, totalSmoothedDrawCalls);
 	return { otherFrameTime, otherPercent, totalCostPerCall };
@@ -105,7 +116,7 @@ static std::tuple<float, float, float> CalculateSummaryData(float smoothedFrameT
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 	PerformanceOverlay::Settings,
-	ShowInOverlay,
+	ShowWeatherPicker,
 	ShowDrawCalls,
 	ShowVRAM,
 	ShowCSPasses,
@@ -118,7 +129,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 	BackgroundOpacity,
 	ShowBorder,
 	Position,
-	PositionSet)
+	PositionSet,
+	HiddenProfilerGroups)
 
 static const std::unordered_map<RE::BSShader::Type, std::string> kShaderTypeTooltips = {
 	{ RE::BSShader::Type::Grass, "Draw calls using the Grass shader. Typically many, but each is usually cheap." },
@@ -138,30 +150,30 @@ static const std::unordered_map<RE::BSShader::Type, std::string> kShaderTypeTool
 
 void PerformanceOverlay::DrawSettings()
 {
-	auto menu = Menu::GetSingleton();
-	const auto& themeSettings = menu->GetTheme();
-	const auto& menuSettings = menu->GetSettings();
-	ImGui::Checkbox(T(TKEY("show_in_overlay"), "Show in Overlay"), &this->settings.ShowInOverlay);
-	if (auto _tt = Util::HoverTooltipWrapper()) {
-		ImGui::Text("%s", T(TKEY("show_in_overlay_tooltip"), "Opens performance overlay in a separate window that stays open\neven when the main menu is closed. "));
-		ImGui::Text("%s", T(TKEY("toggle_with"), "Toggle with "));
-		ImGui::SameLine();
-		ImGui::TextColored(themeSettings.StatusPalette.CurrentHotkey, "%s",
-			Util::Input::KeyIdToString(menuSettings.OverlayToggleKey).c_str());
+	// The overlay itself is switched on and off by the power button on the Profiling page's card
+
+	const auto weatherPicker = [&] {
+		// Independent of the performance overlay: works with the overlay switched off.
+		ImGui::Checkbox(T(TKEY("show_weather_picker"), "Enable Weather Picker Widget"), &this->settings.ShowWeatherPicker);
+		if (auto _tt = Util::HoverTooltipWrapper()) {
+			ImGui::Text("%s", T(TKEY("show_weather_picker_tooltip"), "Opens the weather picker, with weather details and rain & wetness analysis,\nin a separate window that stays open even when the main menu is closed."));
+		}
+	};
+
+	if (!IsOverlayVisible()) {
+		weatherPicker();
+		return;
 	}
 
-	if (this->settings.ShowInOverlay) {
-		ImGui::Indent();
-
-		// Display options
-		ImGui::TextUnformatted(T(TKEY("display_options"), "Display Options"));
-		ImGui::Separator();
-
+	{
+		Util::SectionCard card("##OverlayDisplay", ICON_TI_EYE, T(TKEY("display_options"), "Display Options"));
+		Util::SettingColumns columns("##OverlayDisplayColumns", 3, 9.0f);
 		ImGui::Checkbox(T(TKEY("show_fps"), "Show FPS Counter"), &this->settings.ShowFPS);
 		ImGui::Checkbox(T(TKEY("show_draw_calls"), "Show Draw Calls"), &this->settings.ShowDrawCalls);
+		columns.Next();
 		ImGui::Checkbox(T(TKEY("show_vram"), "Show VRAM Usage"), &this->settings.ShowVRAM);
 		ImGui::Checkbox(T(TKEY("show_cs_passes"), "Show CS Render Passes"), &this->settings.ShowCSPasses);
-
+		columns.Next();
 		bool isFrameGenerationActive = globals::features::upscaling.IsFrameGenerationActive();
 		if (this->settings.ShowFPS && isFrameGenerationActive) {
 			ImGui::Checkbox(T(TKEY("show_render_graph"), "Show Render Frametime Graph"), &this->settings.ShowPreFGFrameTimeGraph);
@@ -175,35 +187,130 @@ void PerformanceOverlay::DrawSettings()
 		} else if (this->settings.ShowFPS) {
 			ImGui::Checkbox(T(TKEY("show_frametime_graph"), "Show Frametime Graph"), &this->settings.ShowPreFGFrameTimeGraph);
 		}
+		weatherPicker();
+	}
 
-		ImGui::Spacing();
-		ImGui::Spacing();
+	// Collapsed by default: a chip per feature takes several rows
+	if (this->settings.ShowCSPasses && ImGui::CollapsingHeader(T(TKEY("pass_filter"), "Pass Filter")))
+		DrawProfilerGroupFilter();
 
-		// Appearance settings
-		ImGui::TextUnformatted(T(TKEY("appearance"), "Appearance"));
-		ImGui::Separator();
+	{
+		Util::SectionCard card("##OverlayAppearance", ICON_TI_PALETTE, T(TKEY("appearance"), "Appearance"));
+		{
+			Util::SettingColumns columns("##OverlayAppearanceColumns", 2, 14.0f);
+			Util::FitNextItemWithLabel(T(TKEY("text_size"), "Text Size"));
+			ImGui::SliderFloat(T(TKEY("text_size"), "Text Size"), &this->settings.TextSize, 0.8f, 1.2f, "%.2f");
+			Util::FitNextItemWithLabel(T(TKEY("bg_opacity"), "Background Opacity"));
+			ImGui::SliderFloat(T(TKEY("bg_opacity"), "Background Opacity"), &this->settings.BackgroundOpacity, 0.0f, 1.0f, "%.2f");
+			columns.Next();
+			Util::FitNextItemWithLabel(T(TKEY("update_interval"), "FPS Smoothing"));
+			ImGui::SliderFloat(T(TKEY("update_interval"), "FPS Smoothing"), &this->settings.UpdateInterval, 0.001f, PerformanceOverlay::Settings::kMaxUpdateInterval, "%.2f s");
+			if (auto _tt = Util::HoverTooltipWrapper())
+				ImGui::TextUnformatted(T(TKEY("update_interval_tooltip"), "How long the FPS readout averages over. It updates every frame; higher values steady it, lower values follow changes faster. Avg and 1% low refresh at this rate too (at most 4 times a second)."));
+			Util::FitNextItemWithLabel(T(TKEY("frame_history_size"), "Frame History Size"));
+			ImGui::SliderInt(T(TKEY("frame_history_size"), "Frame History Size"), &this->settings.FrameHistorySize,
+				this->settings.kMinFrameHistorySize, this->settings.kMaxFrameHistorySize, "%d", ImGuiSliderFlags_AlwaysClamp);
+		}
 
-		ImGui::SliderFloat(T(TKEY("text_size"), "Text Size"), &this->settings.TextSize, 0.8f, 1.2f, "%.2f");
-		ImGui::SliderFloat(T(TKEY("bg_opacity"), "Background Opacity"), &this->settings.BackgroundOpacity, 0.0f, 1.0f, "%.2f");
+		// Position is part of the appearance: the buttons share a line with the border toggle
 		ImGui::Checkbox(T(TKEY("show_border"), "Show Border"), &this->settings.ShowBorder);
-		ImGui::SliderFloat(T(TKEY("update_interval"), "Update Interval"), &this->settings.UpdateInterval, 0.001f, PerformanceOverlay::Settings::kMaxUpdateInterval, "%.2f seconds");
-		ImGui::SliderInt(T(TKEY("frame_history_size"), "Frame History Size"), &this->settings.FrameHistorySize,
-			this->settings.kMinFrameHistorySize, this->settings.kMaxFrameHistorySize);
-
-		ImGui::Separator();
-		ImGui::Text("%s", T(TKEY("position"), "Position:"));
-		if (ImGui::Button(T(TKEY("reset_position"), "Reset Position"))) {
+		ImGui::SameLine();
+		if (Util::Button(T(TKEY("reset_position"), "Reset Position"))) {
 			this->settings.PositionSet = false;
 		}
 		ImGui::SameLine();
-		if (ImGui::Button(T(TKEY("restore_defaults"), "Restore Defaults"))) {
+		if (Util::Button(T(TKEY("restore_defaults"), "Restore Defaults"))) {
 			RestoreDefaultSettings();
 		}
 		if (auto _tt = Util::HoverTooltipWrapper()) {
 			ImGui::TextUnformatted(T(TKEY("restore_defaults_tooltip"), "Restores Performance Overlay settings to defaults, including graphs, appearance, and update intervals."));
 		}
+	}
+}
 
-		ImGui::Unindent();
+bool PerformanceOverlay::IsProfilerGroupShown(std::string_view group) const
+{
+	return std::ranges::find(this->settings.HiddenProfilerGroups, group) == this->settings.HiddenProfilerGroups.end();
+}
+
+void PerformanceOverlay::SetProfilerGroupShown(std::string_view group, bool shown)
+{
+	auto& hidden = this->settings.HiddenProfilerGroups;
+	if (shown == IsProfilerGroupShown(group))
+		return;
+	if (shown)
+		std::erase(hidden, group);
+	else
+		hidden.emplace_back(group);
+
+	// Also reached from other features' pages, where nothing tracks this feature's edits.
+	globals::sceneSettingsManager->CaptureExternalFeatureChanges(this, true);
+	globals::state->CheckFeatureSettingsChanged(this);
+	globals::state->InvalidateEditsUnderBaselines(this);
+}
+
+bool PerformanceOverlay::IsOverlayVisible() const
+{
+	return globals::menu->GetSettings().ShowPerformanceOverlay;
+}
+
+void PerformanceOverlay::SetShowInOverlay(bool shown)
+{
+	auto& menuSettings = globals::menu->GetSettings();
+	if (menuSettings.ShowPerformanceOverlay == shown)
+		return;
+	menuSettings.ShowPerformanceOverlay = shown;
+	// The hotkey works with the menu closed, so don't wait for it to close.
+	globals::state->SaveCoreSettings(::State::SELF_SAVING_SETTINGS);
+}
+
+void PerformanceOverlay::DrawProfilerGroupFilter()
+{
+	// Groups reporting now, then hidden ones that are not, so those can still be shown again.
+	auto groups = ProfilingRenderer::GetActiveGroups();
+	for (const auto& group : this->settings.HiddenProfilerGroups) {
+		if (std::ranges::find(groups, group) == groups.end())
+			groups.push_back(group);
+	}
+
+	Util::SettingHint(T(TKEY("pass_filter_hint"), "Pick which features' passes the graph shows. Right-click a group on the Profiling page, or use a feature's cost chip, to do the same."), false);
+	if (groups.empty()) {
+		ImGui::TextDisabled("%s", T("menu.profiling.no_timing_data_world", "No timing data available (enter game world)"));
+		return;
+	}
+
+	// Listed by the name shown, as (label, group) pairs
+	std::vector<std::pair<std::string, std::string>> chips;
+	chips.reserve(groups.size());
+	for (const auto& group : groups)
+		chips.emplace_back(ProfilingRenderer::GetGroupDisplayName(group), group);
+	std::ranges::sort(chips);
+
+	const float spacing = ImGui::GetStyle().ItemSpacing.x;
+	bool first = true;
+	for (const auto& [label, group] : chips) {
+		if (!first)
+			BrowserUI::SameLineIfFits(BrowserUI::MeasureChip(label.c_str(), false) + spacing);
+		first = false;
+		ImGui::PushID(group.c_str());
+		const bool shown = IsProfilerGroupShown(group);
+		if (BrowserUI::FilterChip("##ProfilerGroup", { .label = label.c_str() }, shown))
+			SetProfilerGroupShown(group, !shown);
+		ImGui::PopID();
+	}
+
+	const bool anyHidden = !this->settings.HiddenProfilerGroups.empty();
+	{
+		Util::DisableGuard disable(!anyHidden);
+		if (Util::Button(T(TKEY("show_all_passes"), "Show All")))
+			this->settings.HiddenProfilerGroups.clear();
+	}
+	ImGui::SameLine();
+	{
+		const bool allHidden = std::ranges::none_of(groups, [this](const std::string& group) { return IsProfilerGroupShown(group); });
+		Util::DisableGuard disable(allHidden);
+		if (Util::Button(T(TKEY("hide_all_passes"), "Hide All")))
+			this->settings.HiddenProfilerGroups = groups;
 	}
 }
 
@@ -222,6 +329,13 @@ void PerformanceOverlay::LoadSettings(json& j)
 		// Fallback to defaults if JSON is invalid
 		this->settings = PerformanceOverlay::Settings{};
 	}
+	this->settings.FrameHistorySize = std::clamp(this->settings.FrameHistorySize, Settings::kMinFrameHistorySize, Settings::kMaxFrameHistorySize);
+	this->settings.UpdateInterval = std::isfinite(this->settings.UpdateInterval) ? std::clamp(this->settings.UpdateInterval, 0.001f, Settings::kMaxUpdateInterval) : Settings{}.UpdateInterval;
+	// Hand-edited configs: drop empty and repeated groups
+	auto& hidden = this->settings.HiddenProfilerGroups;
+	std::erase_if(hidden, [](const std::string& group) { return group.empty(); });
+	std::ranges::sort(hidden);
+	hidden.erase(std::unique(hidden.begin(), hidden.end()), hidden.end());
 	// Ensure history buffers match loaded size
 	this->state.frameTimeHistory.Resize(this->settings.FrameHistorySize);
 	this->state.postFGFrameTimeHistory.Resize(this->settings.FrameHistorySize);
@@ -259,16 +373,10 @@ void PerformanceOverlay::DrawOverlay()
 	if (!globals::state || !menu) {
 		return;
 	}
-	if (!menu->overlayVisible) {
-		return;
-	}
-	if (this->settings.ShowVRAM && (!menu->GetDXGIAdapter3())) {
-		return;
-	}
 	if (!ImGui::GetCurrentContext()) {
 		return;
 	}
-	if (!this->settings.ShowInOverlay) {
+	if (!IsOverlayVisible()) {
 		return;
 	}
 
@@ -281,7 +389,7 @@ void PerformanceOverlay::DrawOverlay()
 	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoDecoration;
 
 	// Only allow mouse interaction when the main menu is open
-	if (!menu->IsEnabled) {
+	if (!menu->IsOpen()) {
 		windowFlags |= ImGuiWindowFlags_NoInputs;
 	}
 
@@ -303,14 +411,15 @@ void PerformanceOverlay::DrawOverlay()
 
 	const float scale = Util::GetUIScale();
 
-	// Set initial position if not already set
-	if (!this->settings.PositionSet) {
-		const float defaultPad = Settings::kDefaultWindowPadding * scale;
-		ImGui::SetNextWindowPos(ImVec2(defaultPad, defaultPad));
-		this->settings.Position = ImVec2(defaultPad, defaultPad);
-		this->settings.PositionSet = true;
-	} else {
+	// Default placement is not a user edit: only a drag saves a position.
+	if (this->settings.PositionSet) {
+		defaultPlacement.reset();
 		ImGui::SetNextWindowPos(this->settings.Position, ImGuiCond_FirstUseEver);
+	} else if (!defaultPlacement) {
+		// Whole pixels, as ImGui truncates window positions.
+		const float defaultPad = std::floor(Settings::kDefaultWindowPadding * scale);
+		defaultPlacement = ImVec2(defaultPad, defaultPad);
+		ImGui::SetNextWindowPos(*defaultPlacement);
 	}
 
 	// Set window size based on whether graphs are shown, was rapidly changing size based on text
@@ -344,17 +453,17 @@ void PerformanceOverlay::DrawOverlay()
 	}
 
 	// Create the window
-	Util::BeginWithRoundedClose(T(TKEY("overlay_title"), "Performance Overlay"), nullptr, windowFlags);
+	Util::BeginWithRoundedClose(std::format("{}{}", T(TKEY("overlay_title"), "Performance Overlay"), kWindowId).c_str(), nullptr, windowFlags);
 
-	// Remember window position for next frame
+	const ImVec2 placedPos = this->settings.PositionSet ? this->settings.Position : *defaultPlacement;
 	if (ImGui::IsWindowAppearing()) {
-		ImGui::SetWindowPos(this->settings.Position);
+		ImGui::SetWindowPos(placedPos);
 	}
 
-	// Track if window has been moved
 	ImVec2 currentPos = ImGui::GetWindowPos();
-	if (currentPos.x != this->settings.Position.x || currentPos.y != this->settings.Position.y) {
+	if (currentPos.x != placedPos.x || currentPos.y != placedPos.y) {
 		this->settings.Position = currentPos;
+		this->settings.PositionSet = true;
 	}
 
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f * scale, 1.0f * scale));
@@ -380,7 +489,7 @@ void PerformanceOverlay::DrawOverlay()
 	if (this->settings.ShowCSPasses) {
 		if (needsSeparator)
 			ImGui::Separator();
-		ProfilingRenderer::RenderStatistics(false, false);
+		ProfilingRenderer::RenderOverlayGraph();
 		needsSeparator = true;
 	}
 
@@ -495,7 +604,7 @@ void PerformanceOverlay::DrawVRAM()
 		float percent = currentGpuUsage / totalGpuMemory;
 
 		// Center the VRAM text
-		ImGui::Text(T(TKEY("vram_usage"), "VRAM Usage:"));
+		ImGui::TextUnformatted(T(TKEY("vram_usage"), "VRAM Usage:"));
 
 		// Use a centered text format for the numeric values
 		std::string vramText = std::format("{:.2f}GB/{:.2f}GB ({:.1f}%)", currentGpuUsage, totalGpuMemory, 100 * percent);
@@ -636,29 +745,34 @@ void PerformanceOverlay::DrawABTestStatisticalValidity(const Menu::ThemeSettings
 	float totalDuration = aggregator.GetTotalTestDuration();
 	int totalFrames = aggregator.GetTotalFrameCount();
 	int excludedFrames = 0;
+	bool hasSamplesA = false;
+	bool hasSamplesB = false;
 	for (const auto& interval : aggregator.GetIntervals()) {
 		excludedFrames += interval.excludedFrames;
+		hasSamplesA = hasSamplesA || (interval.variant == ABVariant::A && !interval.frameRows.empty());
+		hasSamplesB = hasSamplesB || (interval.variant == ABVariant::B && !interval.frameRows.empty());
 	}
 	int validFrames = totalFrames;
 	int totalWithExcluded = totalFrames + excludedFrames;
 	float validPercent = (totalWithExcluded > 0) ? (100.0f * validFrames / totalWithExcluded) : 100.0f;
 
+	bool hasBothVariants = hasSamplesA && hasSamplesB;
 	bool hasEnoughSamples = validFrames >= kMinimumSamplesForValidity;
 	bool hasGoodDuration = totalDuration >= kMinimumTestDuration;
 	bool hasLowExclusionRate = validPercent >= kMinimumValidFramesPercent;
-	bool isStatisticallyValid = hasEnoughSamples && hasGoodDuration && hasLowExclusionRate;
+	bool isStatisticallyValid = hasBothVariants && hasEnoughSamples && hasGoodDuration && hasLowExclusionRate;
 
 	ImVec4 validityColor = theme.Palette.Text;
 	if (isStatisticallyValid) {
 		validityColor = theme.StatusPalette.SuccessColor;
-	} else if (validFrames >= kMinimumSamplesForMarginal && totalDuration >= kMinimumDurationForMarginal) {
+	} else if (hasBothVariants && validFrames >= kMinimumSamplesForMarginal && totalDuration >= kMinimumDurationForMarginal) {
 		validityColor = theme.StatusPalette.Warning;
 	} else {
 		validityColor = theme.StatusPalette.Error;
 	}
 
 	ImGui::PushStyleColor(ImGuiCol_Text, validityColor);
-	ImGui::Text("Test Duration: %.1f seconds | Valid Frames: %d/%d (%.1f%%) | Excluded: %d",
+	ImGui::Text(T(TKEY("ab_test_summary"), "Test Duration: %.1f seconds | Valid Frames: %d/%d (%.1f%%) | Excluded: %d"),
 		totalDuration, validFrames, totalWithExcluded, validPercent, excludedFrames);
 	ImGui::PopStyleColor();
 	if (ImGui::IsItemHovered()) {
@@ -952,15 +1066,15 @@ std::vector<ColumnConfig> PerformanceOverlay::BuildABTestResultsTableColumns(con
 						if (row.testFrameTime.has_value()) {
 							// Show detailed values for rows with test data
 							if (row.label == "Total:") {
-								ImGui::TextUnformatted("Delta (B - A):");
+								ImGui::TextUnformatted(T(TKEY("ab_delta_header"), "Delta (B - A):"));
 								ImGui::Separator();
 								ImGui::Text("A (USER) FPS: %.2f", Util::CalcFPS(row.frameTime));
 								ImGui::Text("B (TEST) FPS: %.2f", Util::CalcFPS(*row.testFrameTime));
 							} else {
-								ImGui::TextUnformatted("Delta (B - A):");
+								ImGui::TextUnformatted(T(TKEY("ab_delta_header"), "Delta (B - A):"));
 								ImGui::Separator();
-								ImGui::Text("A (USER): %.3f ms", row.frameTime);
-								ImGui::Text("B (TEST): %.3f ms", *row.testFrameTime);
+								ImGui::Text(T(TKEY("ab_user_frame_time"), "A (USER): %.3f ms"), row.frameTime);
+								ImGui::Text(T(TKEY("ab_test_frame_time"), "B (TEST): %.3f ms"), *row.testFrameTime);
 							}
 							ImGui::Separator();
 						}
@@ -1171,11 +1285,11 @@ void PerformanceOverlay::DrawABTestSection(const std::vector<DrawCallRow>& allRo
 		// --- A/B Results Controls ---
 		static bool showSettingsDiff = false;
 		ImGui::BeginGroup();
-		if (ImGui::Button(showSettingsDiff ? "Hide Settings Diff" : "Show Settings Diff")) {
+		if (Util::Button(showSettingsDiff ? "Hide Settings Diff" : "Show Settings Diff")) {
 			showSettingsDiff = !showSettingsDiff;
 		}
 		ImGui::SameLine();
-		if (ImGui::Button("Clear A/B Test Results")) {
+		if (Util::Button(T(TKEY("ab_clear_results"), "Clear A/B Test Results"))) {
 			aggregator.Clear();
 			this->settingsDiff.clear();
 			this->settingsDiffLoaded = false;
@@ -1192,24 +1306,20 @@ void PerformanceOverlay::DrawABTestSection(const std::vector<DrawCallRow>& allRo
 		// --- Settings diff section (inline, toggled) ---
 		if (showSettingsDiff) {
 			if (!this->settingsDiffLoaded) {
-				// Use cached memory data from ABTestingManager instead of loading from disk
-				if (abTestingManager && abTestingManager->HasCachedSnapshots()) {
-					// Pull structured diff entries directly from ABTestingManager (in-memory snapshots)
+				// Diff the in-memory snapshots ABTestingManager keeps of both configs
+				if (abTestingManager && abTestingManager->HasCachedSnapshots())
 					this->settingsDiff = abTestingManager->GetConfigDiffEntries();
-				} else {
-					this->settingsDiff = Util::FileSystem::LoadJsonDiff(
-						Util::PathHelpers::GetSettingsUserPath(),
-						Util::PathHelpers::GetSettingsTestPath());
-				}
+				else
+					this->settingsDiff.clear();
 				this->settingsDiffLoaded = true;
 			}
-			ImGui::TextUnformatted("Differences between USER (A) and TEST (B) configs:");
+			ImGui::TextUnformatted(T(TKEY("ab_differences_header"), "Differences between USER (A) and TEST (B) configs:"));
 			if (this->settingsDiff.empty()) {
-				ImGui::TextUnformatted("No setting changes detected between USER (A) and TEST (B) configs.");
+				ImGui::TextUnformatted(T(TKEY("ab_no_differences"), "No setting changes detected between USER (A) and TEST (B) configs."));
 			} else if (ImGui::BeginTable("ABSettingsDiffTable", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Sortable)) {
-				ImGui::TableSetupColumn("Setting Path", ImGuiTableColumnFlags_DefaultSort);
-				ImGui::TableSetupColumn("A Value");
-				ImGui::TableSetupColumn("B Value");
+				ImGui::TableSetupColumn(T(TKEY("ab_column_setting_path"), "Setting Path"), ImGuiTableColumnFlags_DefaultSort);
+				ImGui::TableSetupColumn(T(TKEY("ab_column_a_value"), "A Value"));
+				ImGui::TableSetupColumn(T(TKEY("ab_column_b_value"), "B Value"));
 				ImGui::TableHeadersRow();
 
 				// Determine which variant performed better based on Total row
@@ -1233,21 +1343,12 @@ void PerformanceOverlay::DrawABTestSection(const std::vector<DrawCallRow>& allRo
 
 				// Sort the settings diff if needed
 				std::vector<SettingsDiffEntry> sortedDiff = this->settingsDiff;
-				if (const ImGuiTableSortSpecs* sortSpecs = ImGui::TableGetSortSpecs()) {
-					if (sortSpecs->SpecsCount > 0) {
-						int sortCol = sortSpecs->Specs->ColumnIndex;
-						bool sortAsc = sortSpecs->Specs->SortDirection == ImGuiSortDirection_Ascending;
-						std::sort(sortedDiff.begin(), sortedDiff.end(), [sortCol, sortAsc](const SettingsDiffEntry& a, const SettingsDiffEntry& b) {
-							if (sortCol == 0)
-								return sortAsc ? (a.path < b.path) : (a.path > b.path);
-							if (sortCol == 1)
-								return sortAsc ? (a.aValue < b.aValue) : (a.aValue > b.aValue);
-							if (sortCol == 2)
-								return sortAsc ? (a.bValue < b.bValue) : (a.bValue > b.bValue);
-							return false;
-						});
-					}
-				}
+				static const std::vector<Util::TableRowSortFunc<SettingsDiffEntry>> diffSorts = {
+					[](const SettingsDiffEntry& a, const SettingsDiffEntry& b, bool asc) { return asc ? (a.path < b.path) : (a.path > b.path); },
+					[](const SettingsDiffEntry& a, const SettingsDiffEntry& b, bool asc) { return asc ? (a.aValue < b.aValue) : (a.aValue > b.aValue); },
+					[](const SettingsDiffEntry& a, const SettingsDiffEntry& b, bool asc) { return asc ? (a.bValue < b.bValue) : (a.bValue > b.bValue); },
+				};
+				Util::SortTableRows(sortedDiff, Util::ReadTableSortSpec(0, true), diffSorts);
 				for (const auto& entry : sortedDiff) {
 					ImGui::TableNextRow();
 					ImGui::TableSetColumnIndex(0);
@@ -1302,7 +1403,7 @@ void PerformanceOverlay::DrawDrawCallsTable(const std::vector<DrawCallRow>& main
 	overlay.CaptureTestData();
 	bool anyTestData = !overlay.testData.empty();
 	if (anyTestData) {
-		if (ImGui::Button(T(TKEY("clear_test_data"), "Clear Test Data"))) {
+		if (Util::Button(T(TKEY("clear_test_data"), "Clear Test Data"))) {
 			clearTestDataRequested = true;
 		}
 	}
@@ -1408,7 +1509,7 @@ std::vector<ColumnConfig> PerformanceOverlay::BuildDrawCallTableColumns(const Me
 				if (!row.enabled)
 					ImGui::PushStyleColor(ImGuiCol_Text, theme.StatusPalette.Disable);
 				bool wasEnabled = row.enabled;
-				if (ImGui::Selectable(row.label.c_str(), false)) {
+				if (Util::Selectable(row.label.c_str(), false)) {
 					auto maybeType = magic_enum::enum_cast<RE::BSShader::Type>(row.shaderType);
 					if (maybeType.has_value()) {
 						auto classIndex = magic_enum::enum_integer(*maybeType) - 1;
@@ -1443,9 +1544,9 @@ std::vector<ColumnConfig> PerformanceOverlay::BuildDrawCallTableColumns(const Me
 				if (ImGui::IsItemHovered()) {
 					if (auto _tt = Util::HoverTooltipWrapper()) {
 						if (row.drawCalls == kDrawCallsNotApplicable) {
-							ImGui::TextUnformatted("Draw Calls: Not applicable for unmeasured GPU time.");
+							ImGui::TextUnformatted(T(TKEY("draw_calls_not_applicable"), "Draw Calls: Not applicable for unmeasured GPU time."));
 						} else {
-							ImGui::TextUnformatted("Draw Calls: Number of draw calls for this shader type in the current frame.");
+							ImGui::TextUnformatted(T(TKEY("draw_calls_tooltip"), "Draw Calls: Number of draw calls for this shader type in the current frame."));
 						}
 					}
 				}
@@ -1554,10 +1655,11 @@ std::pair<std::vector<DrawCallRow>, std::vector<DrawCallRow>> PerformanceOverlay
 	if (std::abs(otherFrameTime) < 1e-4f)
 		otherFrameTime = 0.0f;
 
+	globals::profiler->KeepActive();
 	float csPassesTime = globals::profiler->GetTotalTimeMs();
 	float csPercent = smoothedFrameTime > 0.0f ? (csPassesTime / smoothedFrameTime) * 100.0f : 0.0f;
-	float remainingOtherTime = std::max(0.0f, otherFrameTime - csPassesTime);
-	float remainingOtherPercent = smoothedFrameTime > 0.0f ? (remainingOtherTime / smoothedFrameTime) * 100.0f : 0.0f;
+	float presentTime = CalculatePresentTime(Util::CalculateOtherFrameTime(smoothedFrameTime, measuredSum));
+	float presentPercent = smoothedFrameTime > 0.0f ? (presentTime / smoothedFrameTime) * 100.0f : 0.0f;
 
 	std::optional<float> otherTestFrameTime, otherTestCostPerCall, totalTestFrameTime, totalTestCostPerCall;
 	auto itOther = this->testData.find(magic_enum::enum_integer(SpecialShaderType::Other));
@@ -1576,10 +1678,16 @@ std::pair<std::vector<DrawCallRow>, std::vector<DrawCallRow>> PerformanceOverlay
 		std::string("GPU time spent in Community Shaders compute passes (profiled)."),
 		true, std::nullopt, std::nullopt
 	};
-	DrawCallRow otherRow = {
-		"Other:", magic_enum::enum_integer(SpecialShaderType::Other), kDrawCallsNotApplicable, remainingOtherTime, remainingOtherPercent,
+	DrawCallRow presentRow = {
+		"Present:", magic_enum::enum_integer(SpecialShaderType::Present), kDrawCallsNotApplicable, presentTime, presentPercent,
 		0.0f,
-		std::string("Frame time not attributed to any measured shader type or CS compute pass. This includes UI, post-processing, engine work, and any GPU activity not directly measured."),
+		std::string("CPU time spent waiting inside the swap chain Present call. Capped at the frame time not attributed to shader types, so it can read lower than the measured wait."),
+		true, std::nullopt, std::nullopt
+	};
+	DrawCallRow otherRow = {
+		"Other:", magic_enum::enum_integer(SpecialShaderType::Other), kDrawCallsNotApplicable, otherFrameTime, otherPercent,
+		0.0f,
+		std::string("Frame time not attributed to any measured shader type or to Present. This includes UI, post-processing, engine work, and CS compute passes (whose GPU time is shown separately)."),
 		true, otherTestFrameTime, otherTestCostPerCall
 	};
 	float totalFrameTime = smoothedFrameTime;
@@ -1593,6 +1701,7 @@ std::pair<std::vector<DrawCallRow>, std::vector<DrawCallRow>> PerformanceOverlay
 	};
 	std::vector<DrawCallRow> summaryRows;
 	summaryRows.push_back(csPassesRow);
+	summaryRows.push_back(presentRow);
 	summaryRows.push_back(otherRow);
 	summaryRows.push_back(totalRow);
 	return { mainRows, summaryRows };
@@ -1616,7 +1725,7 @@ std::function<void(int, int, const DrawCallRow&)> PerformanceOverlay::CreateTabl
 		// Special handling for summary rows
 		if ((row.label == "Total:" || row.label == "Other:") && colIdx == 0) {
 			if (row.label == "Total:") {
-				if (ImGui::Selectable(row.label.c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) {
+				if (Util::Selectable(row.label.c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) {
 					HandleTotalRowToggle();
 				}
 				if (ImGui::IsItemHovered()) {

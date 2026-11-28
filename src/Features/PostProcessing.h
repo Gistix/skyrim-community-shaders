@@ -16,7 +16,13 @@
 #include "PostProcessing/LocalExposure.h"
 #include "PostProcessing/MotionBlur.h"
 #include "PostProcessing/PhysicalGlare.h"
+#include "PostProcessing/PhysicalLens.h"
 #include "PostProcessing/Vignette.h"
+
+#include <chrono>
+#include <map>
+#include <optional>
+#include <tuple>
 
 struct PostProcessing : Feature
 {
@@ -25,14 +31,6 @@ struct PostProcessing : Feature
 		static PostProcessing singleton;
 		return &singleton;
 	}
-
-	struct alignas(16) Settings
-	{
-		uint DisableVanillaTonemapping = 1;
-		uint pad[3];
-	} settings;
-
-	const std::string ppPresetPath = "Data\\SKSE\\Plugins\\CommunityShaders\\PostProcessing";
 
 	virtual inline std::string GetName() override { return "Post Processing"; }
 	virtual inline std::string GetDisplayName() override { return T("feature.post_processing.name", "Post Processing"); }
@@ -55,44 +53,47 @@ struct PostProcessing : Feature
 	}
 
 	virtual void DrawSettings() override;
+	virtual bool HasDebugSection() const override { return true; }
+	virtual void DrawDebugSection() override;
+
+	/** @brief The effect whose settings page is open when it has debug views, or null (the debug tabs then show Post Processing only). */
+	PostProcessFeature* GetOpenEffectWithDebug() const;
+
+	/** @brief Draws the game's current image space values as cards (the Post Processing debug tab). */
+	void DrawImageSpaceDebug();
 	virtual void LoadSettings(json& o_json) override;
 	virtual void SaveSettings(json& o_json) override;
 	virtual void RestoreDefaultSettings() override;
+	virtual void ApplyContextualDefaults(json& a_defaults) const override;
 
 	/**
 	 * @brief Whether Post Processing wants to replace the vanilla tonemap this frame.
-	 *
-	 * Queried by State::GetTonemapOwner() to arbitrate against Effects11. Note this is
-	 * narrower than "is the pipeline active": with DisableVanillaTonemapping off the
-	 * pipeline still runs its effects and then hands off to the vanilla tonemap.
 	 */
 	bool WantsTonemapOwnership() const;
 
 	/**
-	 * @brief Whether Effects11 replaced the tonemap this frame.
+	 * @brief Whether the sub-feature pipeline runs this frame: Post Processing mode and owner of the tonemap.
 	 *
-	 * The pipeline's output is discarded in that case, so every entry point that would
-	 * write to a game render target must bail out rather than do work nothing consumes.
+	 * Otherwise PreProcess draws no sub-features, so every other entry point must bail out too.
 	 */
-	bool IsTonemapOwnedByEffects11() const;
+	bool IsPipelineRunning() const;
 
 	/**
-	 * @brief Builds the shared-buffer payload, masking flags the arbiter has revoked.
-	 *
-	 * DisableVanillaTonemapping is forced to 0 unless Post Processing actually owns the
-	 * tonemap, so ISHDR and HDROutputCS do not assume a linear, already-tonemapped scene
-	 * when another feature produced the image.
+	 * @brief Whether Color Grading wants Pumbo AutoHDR this frame (SDR tonemapper + HDR Display).
 	 */
-	Settings GetCommonBufferData();
+	bool WantsAutoHDR() const;
 
+	/// Settings loaded before the pipeline exists.
 	json pendingSettings = {};
 
 	void ProcessSettings(json& o_json);
 
-	std::vector<std::string> presets = {};
-	std::vector<std::string> LoadPresets();
-	void SavePresetTo(std::string a_name);
-	void LoadPresetFrom(std::string a_name);
+	/// Sets each sub-feature's on/off state to the shipped default. Their values default to their
+	/// Settings initializers, so this and RestoreDefaultSettings need no defaults file.
+	void ApplyDefaultEnabledStates();
+
+	/** @brief Creates every sub-feature at its shipped defaults, without GPU resources. */
+	void BuildPipeline();
 
 	enum class FeaturePipelineIndex : size_t
 	{
@@ -104,6 +105,7 @@ struct PostProcessing : Feature
 		PhysicalGlare,
 		CODBloom,
 		LensFlare,
+		PhysicalLens,
 		Composite,
 		ColorGrading,
 		LUT,
@@ -111,6 +113,8 @@ struct PostProcessing : Feature
 		Border,
 		COUNT
 	};
+
+	void UpdateVanillaEffects(bool active);
 
 	/// shared_ptr, not unique_ptr: see PostProcessFeature's weak_ptr callback contract.
 	std::array<std::shared_ptr<PostProcessFeature>, static_cast<size_t>(FeaturePipelineIndex::COUNT)> pipeline;
@@ -140,10 +144,14 @@ struct PostProcessing : Feature
 	virtual void PostPostLoad() override;
 	virtual void Prepass() override;
 
-	void PreProcess(RE::RENDER_TARGET a_input);
+	/// Returns the untouched scene target when ISHDR must tonemap it directly.
+	std::optional<RE::RENDER_TARGET> PreProcess(RE::RENDER_TARGET a_input);
 	void DrawBeforeUpscaling();
-	void ClearBorderMotionVectorsForFrameGen();
 	void DrawFeature(PostProcessFeature& feature, PostProcessFeature::TextureInfo& lastTexColor);
+
+	/// Render-thread scratch for the serial color chain. The returned target
+	/// differs from input, which must be the only chain texture still needed.
+	Texture2D* GetColorTarget(ID3D11Texture2D* input, DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN);
 
 	enum class Gamut : uint
 	{
@@ -156,27 +164,8 @@ struct PostProcessing : Feature
 		Gamut inputGamut = Gamut::Rec709;
 		Gamut outputGamut = Gamut::Rec709;
 		float gamma = 1.f;
-		float pad = 0.f;
+		float scale = 1.f;
 	};
-
-	/**
-	 * @brief Copies the pipeline output into a game render target, converting the
-	 *        format via the copyPS fullscreen pass when the formats differ.
-	 *
-	 * Same-format, same-space copies use CopySubresourceRegion; otherwise the
-	 * source is rendered into convertTex first and then copied.
-	 *
-	 * @param targetRT  Game render target receiving the image.
-	 * @param convertTex  Intermediate texture for format conversion (needs an RTV).
-	 * @param srcTex  Texture holding the pipeline output.
-	 * @param srcSRV  SRV of srcTex, sampled by the conversion pass.
-	 */
-	void CopyToRenderTarget(
-		RE::BSGraphics::RenderTargetData& targetRT,
-		Texture2D* convertTex,
-		ID3D11Texture2D* srcTex,
-		ID3D11ShaderResourceView* srcSRV, const CopyCB& conversion);
-	void BeginLinearProcessing(PostProcessFeature::TextureInfo& texture);
 
 	/////////////////////////////////////////////////////////////////////////////////
 
@@ -190,13 +179,9 @@ struct PostProcessing : Feature
 
 	std::unique_ptr<ImageSpaceManager> imageSpaceManager = std::make_unique<ImageSpaceManager>();
 
-	eastl::unique_ptr<Texture2D> texCopyMain = nullptr;
-	eastl::unique_ptr<Texture2D> texCopyMainCopy = nullptr;
-
 	/// Format-conversion copy pass (fullscreen triangle PS draw).
 	winrt::com_ptr<ID3D11PixelShader> copyPS = nullptr;
 	std::unique_ptr<ConstantBuffer> copyCB;
-	std::unique_ptr<Texture2D> texInput;
 
 	/// Shared fullscreen-triangle vertex shader for every raster pass in the
 	/// pipeline (compiled from PostProcessing/fullscreen.hlsli).
@@ -224,4 +209,29 @@ struct PostProcessing : Feature
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
 	};
+
+private:
+	struct RenderTargetCopy
+	{
+		ID3D11Texture2D* target;
+		PostProcessFeature::TextureInfo source;
+		Texture2D* scratch;
+		CopyCB conversion;
+	};
+
+	std::optional<RenderTargetCopy> PrepareRenderTargetCopy(
+		ID3D11Texture2D* target, PostProcessFeature::TextureInfo source, const CopyCB& conversion);
+	void CopyToRenderTarget(const RenderTargetCopy& copy);
+	bool BeginLinearProcessing(PostProcessFeature::TextureInfo& texture);
+	Texture2D* GetColorTarget(ID3D11Texture2D* input, UINT width, UINT height, DXGI_FORMAT format);
+
+	D3D11_TEXTURE2D_DESC sceneColorDesc{};
+	D3D11_TEXTURE2D_DESC mainColorDesc{};
+	/** @brief Frees pooled color targets no pass has requested for a while, e.g. after an effect is turned off or the render size changes. */
+	void ReleaseIdleColorTargets();
+
+	std::vector<std::unique_ptr<Texture2D>> colorTargets;
+	std::vector<uint32_t> colorTargetLastUse;  // frame each pooled target was last requested, parallel to colorTargets
+	uint32_t colorTargetSerial = 0;            // keeps scratch target names unique after idle ones are freed
+	std::map<std::tuple<UINT, UINT, DXGI_FORMAT, UINT>, std::chrono::steady_clock::time_point> colorTargetRetry;
 };

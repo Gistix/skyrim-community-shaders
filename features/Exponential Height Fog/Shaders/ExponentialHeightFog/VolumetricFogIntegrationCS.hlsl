@@ -13,6 +13,10 @@ RWTexture3D<float4> IntegratedLightScattering : register(u0);
 
 	float previousDepth;
 	float3 previousPositionWS = ExponentialHeightFog::ComputeCellWorldPosition(uint3(dispatchID.xy, 0), float3(0.5f, 0.5f, 0.0f), previousDepth);
+#if defined(VOLUMETRIC_FOG_FAR_GRID)
+	float nearGridStartDepth = (1.0f - VolumetricFogGridZParams.y) / max(VolumetricFogGridZParams.x, 1e-20f);
+	accumulatedDepth = length(previousPositionWS) * max(previousDepth - nearGridStartDepth, 0.0f) / max(previousDepth, 1e-5f);
+#endif
 
 	[loop] for (uint layerIndex = 0; layerIndex < VolumetricFogGridSize.z; layerIndex++)
 	{
@@ -25,13 +29,14 @@ RWTexture3D<float4> IntegratedLightScattering : register(u0);
 		previousPositionWS = layerPositionWS;
 
 		float extinction = max(scatteringAndExtinction.w, 0.0f);
-		float transmittance = exp(-extinction * stepLength);
+		float opticalDepth = extinction * stepLength;
+		float transmittance = exp(-opticalDepth);
 
 		accumulatedDepth += stepLength;
 		float fadeIn = saturate(accumulatedDepth * VolumetricFogNearFadeInDistanceInv);
 
-		float3 scatteringIntegratedOverSlice =
-			fadeIn * (scatteringAndExtinction.rgb - scatteringAndExtinction.rgb * transmittance) / max(extinction, 1e-5f);
+		float integral = opticalDepth < 1e-3f ? stepLength * (1.0f - 0.5f * opticalDepth) : (1.0f - transmittance) / extinction;
+		float3 scatteringIntegratedOverSlice = fadeIn * scatteringAndExtinction.rgb * integral;
 		accumulatedLighting += scatteringIntegratedOverSlice * accumulatedTransmittance;
 		accumulatedTransmittance *= lerp(1.0f, transmittance, fadeIn);
 

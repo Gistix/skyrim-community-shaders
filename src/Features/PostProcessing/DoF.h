@@ -4,6 +4,7 @@
 #include "PostProcessFeature.h"
 
 #include <array>
+#include <chrono>
 
 struct DoF : public PostProcessFeature
 {
@@ -19,10 +20,10 @@ struct DoF : public PostProcessFeature
 		float2 FocusCoord = float2(0.5f, 0.5f);
 		float ManualFocusPlane = 0.4f;
 		float FocalLength = 50.0f;
-		float FNumber = 2.8f;
+		float FNumber = 5.6f;
 		float SensorWidthMM = 36.0f;
 		float FarPlaneMaxBlur = 1.0f;
-		float NearPlaneMaxBlur = 1.0f;
+		float NearPlaneMaxBlur = 0.2f;
 		bool UseAdaptiveGather = true;
 		int GatherQuality = 0;
 		int BokehMode = 0;
@@ -41,7 +42,7 @@ struct DoF : public PostProcessFeature
 		float MaxFarCoCRadius = 0.025f;
 		bool targetFocus = false;
 		float targetFocusFocalLength = 50.0f;
-		bool consoleSelection = false;
+		bool consoleSelection = true;
 	} settings;
 
 	struct alignas(16) DoFCB
@@ -88,7 +89,6 @@ struct DoF : public PostProcessFeature
 	float proceduralBokehMaxRadius = 1.0f;
 	float proceduralBokehAreaScale = 1.0f;
 
-	eastl::unique_ptr<Texture2D> texOutput = nullptr;
 	eastl::unique_ptr<Texture2D> texPreBlurred = nullptr;
 	eastl::unique_ptr<Texture2D> texFarBlurred = nullptr;
 	eastl::unique_ptr<Texture2D> texNearBlurred = nullptr;
@@ -129,8 +129,6 @@ struct DoF : public PostProcessFeature
 	winrt::com_ptr<ID3D11SamplerState> linearSampler = nullptr;
 
 	virtual void SetupResources() override;
-	virtual void CreateScreenResources() override;
-	virtual void ReleaseScreenResources() override;
 	virtual void ClearShaderCache() override;
 	void CompileComputeShaders();
 
@@ -139,11 +137,20 @@ struct DoF : public PostProcessFeature
 	virtual void SaveSettings(json&) override;
 
 	virtual void DrawSettings() override;
+	virtual bool HasDebugSection() const override { return true; }
+	virtual void DrawDebugSection() override;
 
 	virtual void Draw(TextureInfo&) override;
 	void UpdateProceduralBokehSamples(int bladeCount, float bladeRoundness, bool force = false);
 
+	/// Resolved, smoothed GPU focus in kilometres, only valid on the published frame.
+	ID3D11Texture2D* GetFocusTexture(unsigned frame) const { return frame == focusFrame && texFocus ? texFocus->resource.get() : nullptr; }
+	unsigned focusFrame = ~0u;
 	float debugDistance = 0.0f;
 	float debugFocusPlane = 0.0f;
 	uint currentRef = 0;
+
+private:
+	bool EnsurePostSmoothingTargets(const D3D11_TEXTURE2D_DESC& colorDesc);
+	std::chrono::steady_clock::time_point nextPostSmoothingAttempt{};
 };

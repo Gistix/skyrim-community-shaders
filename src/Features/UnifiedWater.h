@@ -78,7 +78,7 @@ struct UnifiedWater : OverlayFeature
 	/** @brief Hook that sets up per-geometry water shader data during rendering. */
 	struct BSWaterShader_SetupGeometry
 	{
-		static void thunk(RE::BSShader* waterShader, RE::BSRenderPass* pass);
+		static void thunk(RE::BSShader* waterShader, RE::BSRenderPass* pass, uint32_t renderFlags);
 		static inline REL::Relocation<decltype(thunk)> func;
 	};
 
@@ -100,8 +100,10 @@ struct UnifiedWater : OverlayFeature
 		static bool Register();
 	};
 
-	/** @brief Draws the ImGui settings panel for unified water configuration. */
-	virtual void DrawSettings() override;
+	virtual bool HasDebugSection() const override { return true; }
+
+	/** @brief Draws the Debug section (flowmap and water cache regeneration). */
+	virtual void DrawDebugSection() override;
 
 	/** @brief Draws the debug overlay showing water cache build progress. */
 	virtual void DrawOverlay() override;

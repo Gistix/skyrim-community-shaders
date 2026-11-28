@@ -1,8 +1,12 @@
 #include "VolumetricShadows.h"
 
 #include "Globals.h"
+#include "I18n/I18n.h"
 #include "State.h"
 #include "Utils/D3D.h"
+#include "Utils/DebugSection.h"
+
+#define I18N_KEY_PREFIX "feature.volumetric_shadows."
 
 void VolumetricShadows::SetupResources()
 {
@@ -174,6 +178,14 @@ void VolumetricShadows::CopyShadowLightData()
 				ID3D11Texture2D* shadowTexture = nullptr;
 				shadowResource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&shadowTexture));
 
+				if (shadowTexture && !(downsampleShadowMip0CS && downsampleShadowMip1CS && blurShadowHorizontalCS && blurShadowVerticalCS)) {
+					const float lit[4] = { 1.0f, 1.0f, 0.0f, 0.0f };
+					context->ClearUnorderedAccessViewFloat(shadowCopyMip0UAV, lit);
+					context->ClearUnorderedAccessViewFloat(shadowCopyMip1UAV, lit);
+					shadowTexture->Release();
+					shadowTexture = nullptr;
+				}
+
 				if (shadowTexture) {
 					D3D11_TEXTURE2D_DESC srcDesc;
 					shadowTexture->GetDesc(&srcDesc);
@@ -187,15 +199,19 @@ void VolumetricShadows::CopyShadowLightData()
 
 					context->CSSetSamplers(0, 1, &linearSampler);
 
-					// Dispatch covers full input: each thread gathers 2x2, 8 threads per group
-					auto dispatchSize = srcDesc.Width / 16;
+					// A group spans 16 source texels; a 32x reduction gathers twice per thread.
+					auto dispatchSize = [&](uint32_t outputSize) {
+						return srcDesc.Width / 16 / std::max(srcDesc.Width / outputSize / 16, 1u);
+					};
+					auto mip0Groups = dispatchSize(SHADOW_COPY_SIZE);
+					auto mip1Groups = dispatchSize(SHADOW_COPY_SIZE / 2);
 
 					// Mip 0 (cascade 1)
 					ID3D11UnorderedAccessView* csUavs[1]{ shadowCopyMip0UAV };
 					context->CSSetUnorderedAccessViews(0, 1, csUavs, nullptr);
 					context->CSSetShader(downsampleShadowMip0CS, nullptr, 0);
 					globals::profiler->BeginPass("VolumetricShadows::DownsampleMip0");
-					context->Dispatch(dispatchSize, dispatchSize, 1);
+					context->Dispatch(mip0Groups, mip0Groups, 1);
 					globals::profiler->EndPass();
 
 					// Mip 1 (cascade 0)
@@ -203,7 +219,7 @@ void VolumetricShadows::CopyShadowLightData()
 					context->CSSetUnorderedAccessViews(0, 1, csUavs, nullptr);
 					context->CSSetShader(downsampleShadowMip1CS, nullptr, 0);
 					globals::profiler->BeginPass("VolumetricShadows::DownsampleMip1");
-					context->Dispatch(dispatchSize, dispatchSize, 1);
+					context->Dispatch(mip1Groups, mip1Groups, 1);
 					globals::profiler->EndPass();
 
 					// Unbind SRVs before blur passes
@@ -315,32 +331,33 @@ void VolumetricShadows::SetSharedShadowMapSRV(ID3D11DeviceContext* a_context, ID
 	a_context->PSSetShaderResources(kSharedShadowMapShaderSlot, 1, &a_srv);
 }
 
-void VolumetricShadows::DrawSettings()
+void VolumetricShadows::DrawDebugSection()
 {
-	ImGui::SeparatorText("Debug");
+	Util::DebugSection section;
+	if (!section)
+		return;
 
-	if (ImGui::TreeNode("Buffer Viewer")) {
-		static float debugRescale = .3f;
-		ImGui::SliderFloat("View Resize", &debugRescale, 0.f, 1.f);
+	static float debugRescale = .3f;
+	ImGui::SliderFloat(T(TKEY("view_resize"), "View Resize"), &debugRescale, 0.f, 1.f);
 
-		auto DisplayRT = [&](const char* label, ID3D11Texture2D* tex, ID3D11ShaderResourceView* srv) {
-			if (srv && tex) {
-				D3D11_TEXTURE2D_DESC desc;
-				tex->GetDesc(&desc);
-				char buf[128];
-				snprintf(buf, sizeof(buf), "%s (%ux%u)", label, desc.Width, desc.Height);
-				if (ImGui::TreeNode(buf)) {
-					ImGui::Image(srv, { desc.Width * debugRescale, desc.Height * debugRescale });
-					ImGui::TreePop();
-				}
+	auto DisplayRT = [&](const char* label, ID3D11Texture2D* tex, ID3D11ShaderResourceView* srv, uint32_t mip) {
+		if (srv && tex) {
+			D3D11_TEXTURE2D_DESC desc;
+			tex->GetDesc(&desc);
+			const uint32_t width = std::max(desc.Width >> mip, 1u);
+			const uint32_t height = std::max(desc.Height >> mip, 1u);
+			char buf[128];
+			snprintf(buf, sizeof(buf), "%s (%ux%u)", label, width, height);
+			if (ImGui::TreeNode(buf)) {
+				ImGui::Image(srv, { width * debugRescale, height * debugRescale });
+				ImGui::TreePop();
 			}
-		};
+		}
+	};
 
-		DisplayRT("VSM Cascade 0", shadowCopyTexture, shadowCopyMip0SRV);
-		DisplayRT("VSM Cascade 1", shadowCopyTexture, shadowCopyMip1SRV);
-
-		ImGui::TreePop();
-	}
+	// Mip 0 holds cascade 1, mip 1 holds cascade 0.
+	DisplayRT(T(TKEY("buffer_cascade_0"), "VSM Cascade 0"), shadowCopyTexture, shadowCopyMip1SRV, 1);
+	DisplayRT(T(TKEY("buffer_cascade_1"), "VSM Cascade 1"), shadowCopyTexture, shadowCopyMip0SRV, 0);
 }
 
 void VolumetricShadows::LoadSettings(json&)
@@ -379,3 +396,5 @@ bool VolumetricShadows::HasShaderDefine(RE::BSShader::Type)
 {
 	return true;
 }
+
+#undef I18N_KEY_PREFIX

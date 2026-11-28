@@ -1,3 +1,4 @@
+#include "Common/Color.hlsli"
 #include "Common/FrameBuffer.hlsli"
 #include "Common/LodLandscape.hlsli"
 #include "Common/Math.hlsli"
@@ -8,26 +9,28 @@
 #	define RENDER_SHADOWMASK_ANY
 #endif
 
+#if defined(VSHADER)
 struct VS_INPUT
 {
 	float4 PositionMS: POSITION0;
 
-#if defined(TEXTURE)
+#	if defined(TEXTURE)
 	float2 TexCoord: TEXCOORD0;
-#endif
+#	endif
 
-#if defined(NORMALS)
+#	if defined(NORMALS)
 	float4 Normal: NORMAL0;
 	float4 Bitangent: BINORMAL0;
-#endif
-#if defined(VC)
+#	endif
+#	if defined(VC)
 	float4 Color: COLOR0;
-#endif
-#if defined(SKINNED)
+#	endif
+#	if defined(SKINNED)
 	float4 BoneWeights: BLENDWEIGHT0;
 	float4 BoneIndices: BLENDINDICES0;
-#endif
+#	endif
 };
+#endif
 
 struct VS_OUTPUT
 {
@@ -74,7 +77,7 @@ struct VS_OUTPUT
 cbuffer PerTechnique : register(b0)
 {
 	float4 HighDetailRange : packoffset(c0);  // loaded cells center in xy, size in zw
-	float2 ParabolaParam : packoffset(c1);       // inverse radius in x, y is 1 for forward hemisphere or -1 for backward hemisphere
+	float2 ParabolaParam : packoffset(c1);    // inverse radius in x, y is 1 for forward hemisphere or -1 for backward hemisphere
 };
 
 cbuffer PerMaterial : register(b1)
@@ -96,7 +99,16 @@ float2 SmoothSaturate(float2 value)
 	return value * value * (3 - 2 * value);
 }
 
+#	if defined(TREE_WIND) && defined(VC) && !defined(TREE_ANIM) && !defined(LOD_LANDSCAPE) && !defined(SKINNED)
+#		define TREE_WIND_VS
+#		include "TreeWind/TreeWind.hlsli"
+#	endif
+
+#	if defined(TREE_WIND_VS)
+VS_OUTPUT main(VS_INPUT input, uint vertexID : SV_VertexID)
+#	else
 VS_OUTPUT main(VS_INPUT input)
+#	endif
 {
 	VS_OUTPUT vsout;
 
@@ -125,6 +137,14 @@ VS_OUTPUT main(VS_INPUT input)
 	float2 treeTmp1 = SmoothSaturate(abs(2 * frac(float2(0.1, 0.25) * (TreeParams.w * TreeParams.y * TreeParams.x) + dot(input.PositionMS.xyz, 1.0.xxx) + 0.5) - 1));
 	float normalMult = (treeTmp1.x + 0.1 * treeTmp1.y) * (input.Color.w * TreeParams.z);
 	positionMS.xyz += normalMS.xyz * normalMult;
+#		endif
+
+#		if defined(TREE_WIND_VS)
+	// Same offset as Lighting.hlsl, so depth and shadow passes match the swaying trees
+	if (TreeWind::IsEnabled()) {
+		float nearScale = TreeWind::GetNearScale(float3x4(World[0], World[1], World[2]), input.PositionMS.xyz);
+		positionMS.xy += TreeWind::GetOffset(input.PositionMS.xyz, TreeWind::Wind.x, vertexID, nearScale);
+	}
 #		endif
 
 #		if defined(LOD_LANDSCAPE)
@@ -309,15 +329,30 @@ cbuffer AlphaTestRefCB : register(b11)
 	float AlphaTestRefRS : packoffset(c0);
 }
 
+#	if SHADOWFILTER == 8
+static const uint ShadowPCFSampleCount = 16;
+#	else
+static const uint ShadowPCFSampleCount = 8;
+#	endif
+
+float2 GetShadowPCFOffset(uint index)
+{
+#	if SHADOWFILTER == 8
+	return Random::PoissonSampleOffsets16[index];
+#	else
+	return Random::SpiralSampleOffsets8[index];
+#	endif
+}
+
 float SampleShadowPCF(Texture2DArray<float4> tex, SamplerComparisonState samp, float2 baseUV, float layerIndex, float compareValue, float2x2 rotationMatrix, float radius)
 {
 	float visibility = 0.0;
-	[unroll] for (int i = 0; i < 8; i++)
+	[unroll] for (uint i = 0; i < ShadowPCFSampleCount; i++)
 	{
-		float2 offset = mul(Random::SpiralSampleOffsets8[i], rotationMatrix) * radius;
+		float2 offset = mul(GetShadowPCFOffset(i), rotationMatrix) * radius;
 		visibility += tex.SampleCmpLevelZero(samp, float3(baseUV + offset, layerIndex), compareValue).x;
 	}
-	return visibility / 8.0;
+	return visibility / ShadowPCFSampleCount;
 }
 
 float SampleShadow3x3(Texture2DArray<float4> tex, SamplerComparisonState samp, float2 baseUV, float layerIndex, float compareValue, float2 texelSize)
@@ -337,14 +372,14 @@ float SampleShadow3x3(Texture2DArray<float4> tex, SamplerComparisonState samp, f
 float SampleDualParaboloidShadowPCF(Texture2DArray<float4> tex, SamplerComparisonState samp, float2 baseUV, float layerIndex, float compareValue, float2x2 rotationMatrix, float radius, bool lowerHalf)
 {
 	float visibility = 0.0;
-	[unroll] for (int i = 0; i < 8; i++)
+	[unroll] for (uint i = 0; i < ShadowPCFSampleCount; i++)
 	{
-		float2 offset = mul(Random::SpiralSampleOffsets8[i], rotationMatrix) * radius;
+		float2 offset = mul(GetShadowPCFOffset(i), rotationMatrix) * radius;
 		float2 uv = baseUV + offset;
 		uv.y = lowerHalf ? max(uv.y, 0.5) : min(uv.y, 0.5);
 		visibility += tex.SampleCmpLevelZero(samp, float3(uv, layerIndex), compareValue).x;
 	}
-	return visibility / 8.0;
+	return visibility / ShadowPCFSampleCount;
 }
 
 PS_OUTPUT main(PS_INPUT input)
@@ -530,6 +565,8 @@ PS_OUTPUT main(PS_INPUT input)
 			float focusShadowMapCompareValue = focusShadowMapPosition.z - 3 * shadowMapThreshold;
 #			if SHADOWFILTER == 4 || SHADOWFILTER == 8
 			float focusShadowVisibility = SampleShadowPCF(TexFocusShadowMapSamplerComp, SampFocusShadowMapSamplerComp, focusShadowMapUv.xy, focusShadowMapUv.z, focusShadowMapCompareValue, rotationMatrix, ShadowSampleParam.z);
+#			elif SHADOWFILTER == 2
+			float focusShadowVisibility = SampleShadow3x3(TexFocusShadowMapSamplerComp, SampFocusShadowMapSamplerComp, focusShadowMapUv.xy, focusShadowMapUv.z, focusShadowMapCompareValue, ShadowSampleParam.zw);
 #			else
 			float focusShadowVisibility = TexFocusShadowMapSamplerComp.SampleCmpLevelZero(SampFocusShadowMapSamplerComp, focusShadowMapUv, focusShadowMapCompareValue).x;
 #			endif
@@ -691,6 +728,9 @@ PS_OUTPUT main(PS_INPUT input)
 	psout.Color = float4(DebugColor.xyz, 1);
 #	elif defined(RENDER_BASE_TEXTURE)
 	psout.Color.xyzw = baseColor;
+#		if defined(TRUE_PBR)
+	psout.Color.xyz = TransferFunctions::LinearToGamma22(baseColor.xyz);
+#		endif
 #	elif defined(LOCALMAP_FOGOFWAR)
 	psout.Color = float4(0, 0, 0, input.Alpha);
 #	elif defined(GRAYSCALE_MASK)

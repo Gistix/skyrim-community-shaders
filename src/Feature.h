@@ -17,15 +17,15 @@ struct SharedLighting;
 
 struct Feature
 {
-	// For global settings search
+	/** @brief A setting the Go To palette lists for a feature, for controls the settings catalog cannot see. */
 	struct SettingSearchEntry
 	{
-		std::string label;
-		std::string description;
-		std::function<void()> focusCallback;  // Called to focus/highlight this setting in the UI
-		std::string featureName;              // For display context
+		std::string id;                       ///< Stable per feature; keys the recent picks
+		std::string label;                    ///< Shown as the result title
+		std::string description;              ///< Extra searchable text
+		std::function<void()> focusCallback;  ///< Runs when the palette queues the feature page, before it draws; set state for the next draw rather than assume the page is open
 	};
-	// Override in features to expose settings for search
+	/** @brief Override to list settings the Go To palette should find; none by default. */
 	virtual std::vector<SettingSearchEntry> GetSettingsSearchEntries() { return {}; }
 
 	// Restart-required settings introspection. Default: none.
@@ -57,7 +57,6 @@ struct Feature
 	virtual std::string GetName() = 0;
 	virtual std::string GetShortName() = 0;
 	virtual std::string GetDisplayName() { return GetName(); }
-	std::string GetDisplayCategory() const;
 	virtual std::string GetFeatureModLink() { return ""; }
 	virtual std::string_view GetShaderDefineName() { return ""; }
 
@@ -138,13 +137,6 @@ public:
 	bool IsHiddenUnreleased() const { return !installed && IsUnreleased(); }
 
 	/**
-	 * Localized stage marker shown after the feature name ("[ALPHA]", "[BETA]"),
-	 * empty for release features. Takes the stage so callers that already resolved
-	 * it (see GetReleaseStage) avoid a redundant lookup.
-	 */
-	static std::string GetReleaseStageTag(ReleaseStage stage);
-
-	/**
 	 * Whether the feature is disabled at boot by default (before any user override).
 	 * Only pre-release CORE features start disabled, since they ship with the base mod
 	 * without the user asking for them. A pre-release addon is installed deliberately,
@@ -152,10 +144,24 @@ public:
 	 */
 	virtual bool IsDisabledByDefault() const { return IsCore() && GetReleaseStage() != ReleaseStage::Release; }
 
+	/** @brief Whether the feature can never be disabled at boot, e.g. infrastructure other features rely on. */
+	virtual bool IsAlwaysEnabled() const { return false; }
+
+	/** @brief Whether the feature persists through the shared settings JSON rather than its own store. */
+	virtual bool UsesMainSettings() const { return true; }
+
 	/**
 	 * Whether the feature will show up in the GUI menu
 	 */
 	virtual bool IsInMenu() const { return true; }
+
+	/**
+	 * @brief Whether the feature gets its own entry in the menu's feature list.
+	 *
+	 * False for a feature drawn inside a built-in page instead (the Performance Overlay lives on the
+	 * Profiling page). Such a feature stays in the menu everywhere else: scene settings, presets, search tools.
+	 */
+	virtual bool IsInFeatureList() const { return IsInMenu(); }
 
 	/**
 	 * Whether to print the INI version missing message when this feature is unloaded
@@ -179,6 +185,12 @@ public:
 
 	virtual void DrawSettings() {}
 
+	/** @brief Opt-in: whether the feature page shows a Debug section (see Util::DebugSection). */
+	virtual bool HasDebugSection() const { return false; }
+
+	/** @brief Draws the Debug section body; only called when HasDebugSection() is true. Use Util::DebugSection. */
+	virtual void DrawDebugSection() {}
+
 	/** @brief Draws the UI shown when this feature failed to load. */
 	virtual void DrawUnloadedUI();
 
@@ -187,6 +199,9 @@ public:
 
 	/** @brief Per-frame work executed before the main rendering pass. */
 	virtual void Prepass() {}
+
+	/** @brief Per-frame work after every feature's Prepass, so it sees the depth they wrote. */
+	virtual void PostPrepass() {}
 
 	/** @brief Per-frame work executed before Prepass, earliest per-frame hook. */
 	virtual void EarlyPrepass() {}
@@ -209,6 +224,9 @@ public:
 	/** @brief Called after all game data files have been loaded. */
 	virtual void DataLoaded() {}
 
+	/** @brief Invalidates session state before loading a save or on starting a new game. */
+	virtual void GameReset() {}
+
 	/** @brief Called after loading an existing save. */
 	virtual void GameLoaded() {}
 
@@ -229,17 +247,15 @@ public:
 	virtual void LoadSettings(json&) {}
 	virtual void RestoreDefaultSettings() {}
 
+	/** @brief Rewrites defaults that depend on the current settings, so a middle-click reset restores the right value.
+	 *  @param a_defaults The feature's default settings, in the shape SaveSettings writes. */
+	virtual void ApplyContextualDefaults(json& a_defaults) const { (void)a_defaults; }
+
 	/**
 	 * @brief Toggles the "disabled at boot" state for this feature.
 	 * @return The new disabled state (true = disabled at boot).
 	 */
 	virtual bool ToggleAtBootSetting();
-
-	/**
-	 * @brief Reapplies override settings for this feature if available
-	 * @return True if overrides were found and applied, false otherwise
-	 */
-	virtual bool ReapplyOverrideSettings();
 
 	/**
 	 * Weather analysis configuration for features that want to provide weather analysis.
@@ -263,13 +279,6 @@ public:
 	 * Features should override this to provide their weather analysis section name and draw function.
 	 */
 	virtual WeatherAnalysisConfig GetWeatherAnalysisConfig() const { return {}; }
-
-	/**
-	 * @brief Called during feature initialization to register weather-controllable variables
-	 * Features should register their weather variables here using the WeatherVariables::GlobalWeatherRegistry
-	 * The weather system will automatically handle save/load/lerp for all registered variables
-	 */
-	virtual void RegisterWeatherVariables() {}
 
 	/**
 	 * @brief Returns constraints this feature imposes on other features' settings
@@ -342,6 +351,24 @@ public:
 	static void SetTracyCtx(TracyD3D11Ctx ctx) noexcept { s_tracyCtx = ctx; }
 #endif
 
+#ifdef TRACY_ENABLE
+	/** @brief Writes "<a_shortName>::<a_method>" into a_buffer without allocating, truncating to fit; returns a_buffer. */
+	static const char* FormatZoneName(std::span<char> a_buffer, std::string_view a_shortName, std::string_view a_method) noexcept
+	{
+		if (a_buffer.empty())
+			return a_buffer.data();
+
+		std::size_t length = 0;
+		for (const auto part : { a_shortName, std::string_view("::"), a_method }) {
+			const auto count = std::min(part.size(), a_buffer.size() - 1 - length);
+			std::memcpy(a_buffer.data() + length, part.data(), count);
+			length += count;
+		}
+		a_buffer[length] = '\0';
+		return a_buffer.data();
+	}
+#endif
+
 	/**
 	 * @brief Invokes a callback on every loaded feature with optional Tracy profiling.
 	 * @param methodName Label for the Tracy zone (e.g. "Reset", "Prepass").
@@ -354,11 +381,15 @@ public:
 		for (auto* feature : GetFeatureList()) {
 			if (feature->loaded) {
 #ifdef TRACY_ENABLE
-				{
-					const auto zoneName = std::format("{}::{}", feature->GetShortName(), methodName);
-					ZoneTransientN(___tracy_feature_zone, zoneName.c_str(), true);
+				// Zones are only worth their name lookup while a Tracy client is recording.
+				if (!TracyIsConnected) {
+					callback(feature);
+				} else {
+					char zoneNameBuffer[128];
+					const auto* zoneName = FormatZoneName(zoneNameBuffer, feature->GetShortName(), methodName);
+					ZoneTransientN(___tracy_feature_zone, zoneName, true);
 					if (emitGpuZone) {
-						TracyD3D11ZoneTransientS(s_tracyCtx, ___tracy_d3d11_feature_zone, zoneName.c_str(), 0, s_tracyCtx != nullptr);
+						TracyD3D11ZoneTransientS(s_tracyCtx, ___tracy_d3d11_feature_zone, zoneName, 0, s_tracyCtx != nullptr);
 						callback(feature);
 					} else {
 						callback(feature);

@@ -1,8 +1,8 @@
 #include "CloudShadows.h"
 
+#include "../I18n/I18n.h"
 #include "Effects11.h"
 #include "Effects11/SettingManager.h"
-#include "../I18n/I18n.h"
 #include "Globals.h"
 #include "State.h"
 #include "Utils/D3D.h"
@@ -15,13 +15,10 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 
 void CloudShadows::DrawSettings()
 {
-	if (globals::features::effects11.loaded) {
-		auto& enb = globals::features::effects11;
-		if (enb.enableEffect) {
-			ImGui::TextColored(globals::menu->GetSettings().Theme.StatusPalette.Warning, "%s", T("common.settings_managed_by_enb", "Settings are currently managed by ENB."));
-			return;
-		}
-	}
+	const bool managedByEffects11 = globals::features::effects11.OwnsFeature(E11Handoff::Feature::CloudShadows);
+	const Util::LockedSection enbLock(managedByEffects11,
+		T("common.settings_managed_by_enb", "This setting is managed by Effects 11."));
+	const Util::DefaultsWhileActive<Settings> shownDefaults(settings, managedByEffects11);
 
 	ImGui::SliderFloat(T(TKEY("opacity"), "Opacity"), &settings.Opacity, 0.0f, 4.0f, "%.1f");
 	if (auto _tt = Util::HoverTooltipWrapper()) {
@@ -52,17 +49,15 @@ CloudShadows::Settings CloudShadows::GetCommonBufferData()
 	if (!loaded)
 		return settings;
 
-	auto data = settings;
+	const bool managedByEffects11 = globals::features::effects11.OwnsFeature(E11Handoff::Feature::CloudShadows);
+	Settings data = managedByEffects11 ? Settings{} : settings;
 
-	if (globals::features::effects11.loaded) {
-		auto& enb = globals::features::effects11;
-		if (enb.enableEffect) {
-			auto& settingManager = SettingManager::GetSingleton();
-			if (settingManager.GetValue<bool>("EnableCloudShadows", "EFFECT")) {
-				data.Opacity = settingManager.GetInterpolatedTimeOfDayValue("Amount", "CLOUDSHADOWS");
-			} else {
-				data.Opacity = 0.0f;
-			}
+	if (managedByEffects11) {
+		auto& settingManager = SettingManager::GetSingleton();
+		if (settingManager.GetValue<bool>("EnableCloudShadows", "EFFECT")) {
+			data.Opacity = settingManager.GetInterpolatedTimeOfDayValue("Amount", "CLOUDSHADOWS");
+		} else {
+			data.Opacity = 0.0f;
 		}
 	}
 
@@ -71,7 +66,6 @@ CloudShadows::Settings CloudShadows::GetCommonBufferData()
 
 void CloudShadows::CheckResourcesSide(int side)
 {
-	static Util::FrameChecker frame_checker[6];
 	if (!frame_checker[side].IsNewFrame())
 		return;
 
@@ -82,7 +76,9 @@ void CloudShadows::CheckResourcesSide(int side)
 	auto context = globals::d3d::context;
 
 	float black[4] = { 0, 0, 0, 0 };
+	globals::profiler->BeginPass("CloudShadows::ClearLayer");
 	context->ClearRenderTargetView(cloudShadowLayerRTVs[0][side], black);
+	globals::profiler->EndPass();
 	renderedLayersMask[side] = 0;
 }
 
@@ -94,6 +90,7 @@ void CloudShadows::PropagateToCompletion(int side)
 
 	auto context = globals::d3d::context;
 
+	globals::profiler->BeginPass("CloudShadows::Propagate");
 	uint32_t newLayers = mask & ~globalRenderedMask;
 	if (newLayers) {
 		unsigned long bit;
@@ -125,30 +122,41 @@ void CloudShadows::PropagateToCompletion(int side)
 			texCloudShadowLayers[kMaxCloudLayers - 1]->resource.get(), subresource, 0, 0, 0,
 			texCloudShadowLayers[fromLayer]->resource.get(), subresource, nullptr);
 	}
+	globals::profiler->EndPass();
 }
 
 void CloudShadows::SkyShaderHacks()
 {
-	if (overrideSky) {
-		auto renderer = globals::game::renderer;
-		auto context = globals::d3d::context;
+	auto context = globals::d3d::context;
 
-		auto reflections = renderer->GetRendererData().cubemapRenderTargets[RE::RENDER_TARGET_CUBEMAP::kREFLECTIONS];
+	// Outside the capture, a cloud layer reads the occlusion of the layers up to and including itself
+	if (bindLayerSelfShadow) {
+		bindLayerSelfShadow = false;
+		ID3D11ShaderResourceView* selfShadowSRV = texCloudShadowLayers[currentLayerForDraw]->srv.get();
+		context->PSSetShaderResources(26, 1, &selfShadowSRV);
+	}
 
-		// render targets
-		ID3D11RenderTargetView* rtvs[4];
-		ID3D11DepthStencilView* dsv;
-		context->OMGetRenderTargets(3, rtvs, &dsv);
+	if (!overrideSky)
+		return;
+	overrideSky = false;
 
-		int side = -1;
-		for (int i = 0; i < 6; ++i)
-			if (rtvs[0] == reflections.cubeSideRTV[i]) {
-				side = i;
-				break;
-			}
-		if (side == -1)
-			return;
+	auto renderer = globals::game::renderer;
 
+	auto reflections = renderer->GetRendererData().cubemapRenderTargets[RE::RENDER_TARGET_CUBEMAP::kREFLECTIONS];
+
+	// render targets
+	ID3D11RenderTargetView* rtvs[3] = {};
+	ID3D11DepthStencilView* dsv = nullptr;
+	context->OMGetRenderTargets(3, rtvs, &dsv);
+
+	int side = -1;
+	for (int i = 0; i < 6; ++i)
+		if (rtvs[0] == reflections.cubeSideRTV[i]) {
+			side = i;
+			break;
+		}
+
+	if (side >= 0) {
 		CheckResourcesSide(side);
 
 		int layer = currentLayerForDraw;
@@ -160,40 +168,42 @@ void CloudShadows::SkyShaderHacks()
 
 		int fromLayer = std::max(prevLayer, 0);
 
-		context->CopyResource(texSelfShadowCopy->resource.get(), texCloudShadowLayers[layer]->resource.get());
-
 		if (layer > 0) {
+			globals::profiler->BeginPass("CloudShadows::LayerSeed");
 			context->CopySubresourceRegion(
 				texCloudShadowLayers[layer]->resource.get(), subresource, 0, 0, 0,
 				texCloudShadowLayers[fromLayer]->resource.get(), subresource, nullptr);
+			globals::profiler->EndPass();
 		}
 
-		ID3D11ShaderResourceView* selfShadowSrv = texSelfShadowCopy->srv.get();
-		context->PSSetShaderResources(26, 1, &selfShadowSrv);
+		// The layer chain is being written by this draw, so self shadowing reads last frame's composite
+		ID3D11ShaderResourceView* selfShadowSRV = texCubemapCloudOccCopy->srv.get();
+		context->PSSetShaderResources(26, 1, &selfShadowSRV);
 
-		rtvs[3] = cloudShadowLayerRTVs[layer][side];
-		context->OMSetRenderTargets(4, rtvs, nullptr);
+		ID3D11RenderTargetView* captureRTVs[4] = { rtvs[0], rtvs[1], rtvs[2], cloudShadowLayerRTVs[layer][side] };
+		context->OMSetRenderTargets(4, captureRTVs, nullptr);
 
 		float blendFactor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 		UINT sampleMask = 0xffffffff;
 
 		context->OMSetBlendState(cloudShadowBlendState, blendFactor, sampleMask);
+		// Make the engine re-apply its own targets and blend state on the next draw
+		globals::game::stateUpdateFlags->set(RE::BSGraphics::ShaderFlags::DIRTY_RENDERTARGET);
+		globals::game::stateUpdateFlags->set(RE::BSGraphics::ShaderFlags::DIRTY_ALPHA_BLEND);
 
 		auto cubemapDepth = renderer->GetDepthStencilData().depthStencils[RE::RENDER_TARGETS_DEPTHSTENCIL::kCUBEMAP_REFLECTIONS];
 		context->PSSetShaderResources(17, 1, &cubemapDepth.depthSRV);
 
-		// Release COM objects to prevent memory leaks
-		for (int i = 0; i < 3; ++i) {
-			if (rtvs[i])
-				rtvs[i]->Release();
-		}
-		if (dsv)
-			dsv->Release();
-
 		renderedLayersMask[side] |= (1u << layer);
-
-		overrideSky = false;
 	}
+
+	// Release the references OMGetRenderTargets added
+	for (int i = 0; i < 3; ++i) {
+		if (rtvs[i])
+			rtvs[i]->Release();
+	}
+	if (dsv)
+		dsv->Release();
 }
 
 int CloudShadows::FindCloudLayer(RE::BSRenderPass* Pass)
@@ -202,7 +212,9 @@ int CloudShadows::FindCloudLayer(RE::BSRenderPass* Pass)
 	if (!sky || !sky->clouds)
 		return -1;
 
-	for (int i = 0; i < kMaxCloudLayers; i++) {
+	// Slots past numLayers can still hold a previous weather's cloud geometry
+	const int layerCount = std::min(static_cast<int>(sky->clouds->numLayers), kMaxCloudLayers);
+	for (int i = 0; i < layerCount; i++) {
 		if (sky->clouds->clouds[i].get() == Pass->geometry)
 			return i;
 	}
@@ -224,19 +236,16 @@ void CloudShadows::ModifySky(RE::BSRenderPass* Pass)
 	if (layer < 0)
 		return;
 
-	if (cubeMapRenderTarget == RE::RENDER_TARGETS_CUBEMAP::kREFLECTIONS) {
-		currentLayerForDraw = layer;
+	currentLayerForDraw = layer;
+	occlusionClearedWithoutClouds = false;
+	if (cubeMapRenderTarget == RE::RENDER_TARGETS_CUBEMAP::kREFLECTIONS)
 		overrideSky = true;
-	} else {
-		auto context = globals::d3d::context;
-		ID3D11ShaderResourceView* srv = texCloudShadowLayers[layer]->srv.get();
-		context->PSSetShaderResources(26, 1, &srv);
-	}
+	else
+		bindLayerSelfShadow = true;
 }
 
 void CloudShadows::ReflectionsPrepass()
 {
-	Util::FrameChecker frameChecker;
 	if (frameChecker.IsNewFrame()) {
 		if ((globals::game::sky->mode.get() != RE::Sky::Mode::kFull) ||
 			!globals::game::sky->currentClimate)
@@ -244,7 +253,22 @@ void CloudShadows::ReflectionsPrepass()
 
 		auto context = globals::d3d::context;
 
+		globals::profiler->BeginPass("CloudShadows::OcclusionCopy");
+		// No cloud layer draws, so nothing would overwrite the last weather's occlusion
+		auto clouds = globals::game::sky->clouds;
+		if (!clouds || clouds->numLayers == 0) {
+			if (!occlusionClearedWithoutClouds) {
+				float black[4] = { 0, 0, 0, 0 };
+				for (auto* rtv : cloudShadowLayerRTVs[kMaxCloudLayers - 1])
+					context->ClearRenderTargetView(rtv, black);
+				occlusionClearedWithoutClouds = true;
+			}
+		} else {
+			occlusionClearedWithoutClouds = false;
+		}
+
 		context->CopyResource(texCubemapCloudOccCopy->resource.get(), texCloudShadowLayers[kMaxCloudLayers - 1]->resource.get());
+		globals::profiler->EndPass();
 
 		ID3D11ShaderResourceView* srv = texCubemapCloudOccCopy->srv.get();
 		context->PSSetShaderResources(25, 1, &srv);
@@ -265,6 +289,7 @@ void CloudShadows::SetupResources()
 {
 	auto renderer = globals::game::renderer;
 	auto device = globals::d3d::device;
+	auto context = globals::d3d::context;
 
 	{
 		auto reflections = renderer->GetRendererData().cubemapRenderTargets[RE::RENDER_TARGET_CUBEMAP::kREFLECTIONS];
@@ -290,14 +315,16 @@ void CloudShadows::SetupResources()
 				rtvDesc.Format = texDesc.Format;
 				DX::ThrowIfFailed(device->CreateRenderTargetView(texCloudShadowLayers[layer]->resource.get(), &rtvDesc, &cloudShadowLayerRTVs[layer][face]));
 				Util::SetResourceName(cloudShadowLayerRTVs[layer][face], "CloudShadows::Layer[%d] RTV[%d]", layer, face);
+				// Faces are only written once the engine renders them; self shadowing can read them before that
+				float black[4] = { 0, 0, 0, 0 };
+				context->ClearRenderTargetView(cloudShadowLayerRTVs[layer][face], black);
 			}
 		}
 
 		texCubemapCloudOccCopy = new Texture2D(texDesc, "CloudShadows::CubemapCloudOccCopy");
 		texCubemapCloudOccCopy->CreateSRV(srvDesc);
-
-		texSelfShadowCopy = new Texture2D(texDesc, "CloudShadows::SelfShadowCopy");
-		texSelfShadowCopy->CreateSRV(srvDesc);
+		// Bound for self shadowing before the first reflections prepass fills it
+		context->CopyResource(texCubemapCloudOccCopy->resource.get(), texCloudShadowLayers[0]->resource.get());
 	}
 	{
 		D3D11_BLEND_DESC blendDesc = {};

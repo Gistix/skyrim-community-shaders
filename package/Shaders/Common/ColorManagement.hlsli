@@ -2,32 +2,56 @@
 #define __COLOR_MANAGEMENT_DEPENDENCY_HLSL__
 
 #include "Common/Color.hlsli"
-#if defined(PSHADER)
-#	include "Common/Permutation.hlsli"
-#endif
+#include "Common/PreExposure.hlsli"
 
 #if defined(PSHADER) || defined(CSHADER) || defined(COMPUTESHADER)
 namespace Color
 {
-#	if defined(TRUE_PBR)
-	static const float AlbedoScale = 1.0;
-#	else
-	static const float AlbedoScale = SharedData::linearLightingSettings.vanillaDiffuseColorMult;
-#	endif
-
+	// Legacy lighting lobes are calibrated against Lambert diffuse.
 #	if defined(ENABLE_LL)
 	static const float BRDFScale = Math::INV_PI;
 #	else
 	static const float BRDFScale = 1.0;
 #	endif
 
-	float3 Albedo(float3 color)
+	/** @brief Gamma lighting pipelines (Linear Lighting off, or an Effects 11 preset) keep PBR material colors gamma 2.2 encoded. */
+#	if !defined(ENABLE_LL)
+	static const bool PBRMaterialIsGammaEncoded = true;
+#	elif defined(EFFECTS11)
+	static const bool PBRMaterialIsGammaEncoded = SharedData::enbSettings.Enable;
+#	else
+	static const bool PBRMaterialIsGammaEncoded = false;
+#	endif
+
+	/** @brief Decodes a PBR material color for linear math. */
+	float3 PBRMaterialToLinear(float3 materialColor)
+	{
+		return PBRMaterialIsGammaEncoded ? TransferFunctions::Gamma22ToLinear(materialColor) : materialColor;
+	}
+
+	/** @brief Inverse of PBRMaterialToLinear. */
+	float3 LinearToPBRMaterial(float3 linearColor)
+	{
+		return PBRMaterialIsGammaEncoded ? TransferFunctions::LinearToGamma22(linearColor) : linearColor;
+	}
+
+	/** @brief Albedo for Lambert-lit colors, which skip the PBR material encoding even in TRUE_PBR shaders. */
+	float3 LambertAlbedo(float3 color)
 	{
 #	if defined(EFFECTS11)
 		if (SharedData::enbSettings.Enable)
 			color = pow(abs(color), SharedData::enbSettings.ColorPow);
 #	endif
-		return color * AlbedoScale;
+		return color;
+	}
+
+	float3 Albedo(float3 color)
+	{
+		color = LambertAlbedo(color);
+#	if defined(TRUE_PBR)
+		color = LinearToPBRMaterial(color);
+#	endif
+		return color;
 	}
 
 	float3 Light(float3 color)
@@ -54,6 +78,7 @@ namespace Color
 		return color * SharedData::linearLightingSettings.ambientMult;
 	}
 
+	/** @brief Per-type effect scale. Additive effects (fire and light sprites) skip the "other" multiplier for their own. */
 	float3 EffectMult(float3 color)
 	{
 #	if defined(MEMBRANE)
@@ -64,8 +89,41 @@ namespace Color
 		color *= SharedData::linearLightingSettings.projectedEffectMult;
 #	elif defined(DEFERRED)
 		color *= SharedData::linearLightingSettings.deferredEffectMult;
-#	else
+#	elif !defined(ADDBLEND)
 		color *= SharedData::linearLightingSettings.otherEffectMult;
+#	endif
+		return color;
+	}
+
+	/** @brief Property color scale for non-fire, non-sky effects: Effects 11 PARTICLE Intensity when its preset is on, else Linear Lighting. */
+	float ParticleEffectMult()
+	{
+#	if defined(EFFECTS11)
+		return SharedData::enbSettings.Enable ? SharedData::enbSettings.ParticleIntensity : 1.0;
+#	else
+		return SharedData::linearLightingSettings.particleEffectMult;
+#	endif
+	}
+
+	/** @brief Scales additive effects: fire gets a curve and intensity, light sprites get their intensity, anything else is left alone. */
+	float3 AdditiveEffect(float3 color, bool isFire, bool isLightSprite)
+	{
+#	if defined(EFFECTS11)
+		if (!SharedData::enbSettings.Enable)
+			return color;
+		const float fireCurve = SharedData::enbSettings.FireCurve;
+		const float fireIntensity = SharedData::enbSettings.FireIntensity;
+		const float lightSpriteIntensity = SharedData::enbSettings.LightSpriteIntensity;
+#	elif defined(ENABLE_LL)
+		const float fireCurve = SharedData::linearLightingSettings.fireEffectCurve;
+		const float fireIntensity = SharedData::linearLightingSettings.fireEffectMult;
+		const float lightSpriteIntensity = SharedData::linearLightingSettings.lightSpriteEffectMult;
+#	endif
+#	if defined(EFFECTS11) || defined(ENABLE_LL)
+		if (isFire)
+			color = pow(abs(color), fireCurve) * fireIntensity;
+		else if (isLightSprite)
+			color *= lightSpriteIntensity;
 #	endif
 		return color;
 	}
@@ -77,6 +135,25 @@ namespace Color
 namespace ColorManagement
 {
 	static const float LEGACY_TEXTURE_GAMMA = 1.8;
+
+	float3 DiffuseToWorking(float3 color, bool linearInput = false)
+	{
+#if defined(ENABLE_LL)
+		if (!linearInput) {
+			color = pow(saturate(color), SharedData::linearLightingSettings.diffuseGamma);
+			float3 scaledColor = SharedData::linearLightingSettings.diffuseCurve * color;
+			color = SharedData::linearLightingSettings.diffuseWhiteReflectance * (scaledColor / (1.0 - color + scaledColor));
+		}
+		return Color::LinearSRGBToWorking(color);
+#else
+		return color;
+#endif
+	}
+
+	float4 DiffuseToWorking(float4 color, bool linearInput = false)
+	{
+		return float4(DiffuseToWorking(color.rgb, linearInput), color.a);
+	}
 
 	float3 TextureToWorking(float3 color, bool linearInput = false)
 	{
@@ -120,15 +197,7 @@ namespace ColorManagement
 #if defined(PSHADER) || defined(CSHADER) || defined(COMPUTESHADER)
 	float3 PBRVertexColorToLinear(float3 encodedVertexColor)
 	{
-#	if defined(EFFECTS11)
-		if (SharedData::enbSettings.Enable)
-			return TransferFunctions::Gamma22ToLinear(encodedVertexColor);
-#	endif
-#	if defined(ENABLE_LL)
-		return TransferFunctions::SRGBToLinear(encodedVertexColor);
-#	else
-		return encodedVertexColor;
-#	endif
+		return Color::PBRMaterialIsGammaEncoded ? TransferFunctions::Gamma22ToLinear(encodedVertexColor) : TransferFunctions::SRGBToLinear(encodedVertexColor);
 	}
 
 	float3 WorkingToUI(float3 color)

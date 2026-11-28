@@ -160,16 +160,16 @@ namespace ShadowSampling
 
 	float3 GetRawAmbientLighting()
 	{
-		return max(0, SharedData::GetAmbient(LightingSampleNormal));
+		return Color::Ambient(max(0, SharedData::GetAmbient(LightingSampleNormal)));
 	}
 
-	float3 GetAmbientLighting()
+	float3 GetAmbientLighting(float3 positionMS)
 	{
 		float3 ambientColor = GetRawAmbientLighting();
 
 #if defined(IBL)
 		if (SharedData::iblSettings.EnableIBL) {
-			ambientColor = ImageBasedLighting::GetDiffuseIBL(ambientColor, ImageBasedLightingNormal);
+			ambientColor = ImageBasedLighting::GetDiffuseIBL(ambientColor, ImageBasedLightingNormal, positionMS);
 		}
 #endif
 
@@ -181,14 +181,13 @@ namespace ShadowSampling
 		return Color::DirectionalLight(SharedData::DirLightColor.xyz);
 	}
 
-	float3 GetSceneLightingColor()
+	float3 GetSceneLightingColor(float3 positionMS)
 	{
-		return GetAmbientLighting() + GetDirectionalLighting();
+		return GetAmbientLighting(positionMS) + GetDirectionalLighting();
 	}
 
-	void ExtractLighting(float3 inputColor, out float3 dirColor, out float3 ambientColor)
+	void ExtractLightingWithAmbient(float3 inputColor, float3 ambientColorAmb, out float3 dirColor, out float3 ambientColor)
 	{
-		float3 ambientColorAmb = GetAmbientLighting();
 		float3 dirLightColorDir = GetDirectionalLighting();
 
 		float inputLuma = Color::RGBToLuminance(inputColor);
@@ -204,6 +203,11 @@ namespace ShadowSampling
 
 		dirColor = dirLightColorAmb;
 		ambientColor = ambientColorAmb;
+	}
+
+	void ExtractLighting(float3 inputColor, float3 positionMS, out float3 dirColor, out float3 ambientColor)
+	{
+		ExtractLightingWithAmbient(inputColor, GetAmbientLighting(positionMS), dirColor, ambientColor);
 	}
 }
 

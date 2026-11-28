@@ -8,7 +8,6 @@ private:
 	static constexpr std::string_view MOD_ID = "130375";
 
 public:
-
 	virtual inline std::string GetName() override { return "Screen Space GI"; }
 	virtual std::string GetDisplayName() override { return T("feature.screen_space_gi.name", "Screen Space GI"); }
 	virtual inline std::string GetShortName() override { return "ScreenSpaceGI"; }
@@ -31,6 +30,8 @@ public:
 	virtual void RestoreDefaultSettings() override;
 	/** @brief Draws the ImGui settings UI with quality presets, visual parameters, and denoising options. */
 	virtual void DrawSettings() override;
+	virtual bool HasDebugSection() const override { return true; }
+	virtual void DrawDebugSection() override;
 
 	virtual void LoadSettings(json& o_json) override;
 	virtual void SaveSettings(json& o_json) override;
@@ -120,7 +121,7 @@ public:
 		float2 RcpTexDim;  //
 		float2 FrameDim;
 		float2 RcpFrameDim;  //
-		uint FrameIndex;
+		float pad0;
 
 		uint NumSlices;
 		uint NumSteps;
@@ -164,6 +165,7 @@ public:
 	winrt::com_ptr<ID3D11UnorderedAccessView> uavNormal[5] = { nullptr };
 	eastl::unique_ptr<Texture2D> texAccumFrames[2] = { nullptr };
 	eastl::unique_ptr<Texture2D> texAo[2] = { nullptr };
+	eastl::unique_ptr<Texture2D> texAoOutput = nullptr;
 	eastl::unique_ptr<Texture2D> texIlY[2] = { nullptr };
 	eastl::unique_ptr<Texture2D> texIlCoCg[2] = { nullptr };
 	eastl::unique_ptr<Texture2D> texGiSpecular[2] = { nullptr };
@@ -173,7 +175,7 @@ public:
 	{
 		return (loaded && settings.Enabled && texAo[outputAoIdx]) ?
 		           std::make_tuple(
-					   texAo[outputAoIdx]->srv.get(),
+					   texAoOutput->srv.get(),
 					   texIlY[outputIlIdx]->srv.get(),
 					   texIlCoCg[outputIlIdx]->srv.get(),
 					   texGiSpecular[outputAoIdx]->srv.get()) :

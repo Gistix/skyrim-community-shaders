@@ -1,8 +1,12 @@
 #include "MotionBlur.h"
+
+#include "CSEditor/SceneManager/SceneWidgetInterceptor.h"
 #include "Features/PostProcessing.h"
 #include "Features/Upscaling.h"
 #include "ShaderCache.h"
 #include "Util.h"
+
+#include <cstdio>
 
 #pragma warning(disable: 4324)
 
@@ -66,18 +70,6 @@ void MotionBlur::SetupResources()
 	logger::info("Motion blur resources initialized");
 }
 
-void MotionBlur::ReleaseScreenResources()
-{
-	// Textures are created on demand by CheckAndResizeResources(); clearing the size
-	// tracking makes the next Draw() recreate them.
-	horizontalPassTexture = nullptr;
-	verticalPassTexture = nullptr;
-	neighborMaxTexture = nullptr;
-	blurOutputTexture = nullptr;
-	lastWidth = 0;
-	lastHeight = 0;
-}
-
 void MotionBlur::CompileComputeShaders()
 {
 	const std::vector<ComputeShaderCompileInfo> shaderInfos = {
@@ -107,13 +99,8 @@ void MotionBlur::ClearShaderCache()
 	neighborMaxTexture = nullptr;
 	blurOutputTexture = nullptr;
 
-	// Release constant buffer objects
-	blurConstantBufferObj = nullptr;
-	reductionPassConstantBufferObj = nullptr;
-
 	lastWidth = lastHeight = 0;
 
-	globals::shaderCache->ClearStandaloneComputeCache(L"PostProcessing/MotionBlur");
 	CompileComputeShaders();
 }
 
@@ -152,35 +139,40 @@ void MotionBlur::SaveSettings(json& j)
 
 void MotionBlur::DrawSettings()
 {
-	ImGui::Text("Motion Blur Settings");
-
 	// Motion scale presets
 	const char* presets[] = {
-		"Very Short", "Short", "Medium", "Long", "Very Long"
+		T("feature.post_processing.motion_blur.preset_very_short", "Very Short"),
+		T("feature.post_processing.motion_blur.preset_short", "Short"),
+		T("feature.post_processing.motion_blur.preset_medium", "Medium"),
+		T("feature.post_processing.motion_blur.preset_long", "Long"),
+		T("feature.post_processing.motion_blur.preset_very_long", "Very Long")
 	};
 
 	const auto* cam = owner ? owner->GetActivePhysicalCameraState() : nullptr;
+	if (cam)
+		DrawCameraControlledNote(T("feature.post_processing.motion_blur.controlled_by_shutter", "Motion length follows Cinematic Camera's shutter angle."));
 	ImGui::BeginDisabled(cam != nullptr);
 
-	int preset = static_cast<int>(settings.ScalePreset);
-	if (ImGui::Combo("Motion Length", &preset, presets, IM_ARRAYSIZE(presets))) {
-		settings.ScalePreset = static_cast<MotionScale>(preset);
+	{
+		int preset = static_cast<int>(settings.ScalePreset);
+		const SceneWidgetInterceptor::ProxyScope proxy(&settings.ScalePreset, 1.0f);
+		if (ImGui::Combo(T("feature.post_processing.motion_blur.motion_length", "Motion Length"), &preset, presets, IM_ARRAYSIZE(presets)) && !SceneWidgetInterceptor::IsArmed())
+			settings.ScalePreset = static_cast<MotionScale>(preset);
 	}
 
 	ImGui::EndDisabled();
 	if (cam) {
-		ImGui::TextDisabled(T("feature.post_processing.motion_blur.effective_shutter_scale", "Effective Velocity Scale (shutter %.0f°): %.0f"),
+		char scale[128];
+		std::snprintf(scale, sizeof(scale), T("feature.post_processing.motion_blur.effective_shutter_scale", "Effective Velocity Scale (shutter %.0f°): %.0f"),
 			cam->ShutterAngleDeg,
 			std::clamp(CinematicCamera::kMotionBlurReferenceScale * cam->ShutterAngleDeg / 180.0f, 10.0f, 800.0f));
+		Util::SettingHint(scale, false);
 	}
 
 	// Samples (each UI sample represents 2 actual samples)
 	ImGui::SliderInt(T("feature.post_processing.motion_blur.samples", "Samples"), &settings.SampleCount, 8, 16, "%d");
-	ImGui::SameLine();
-	ImGui::TextDisabled(T("feature.post_processing.motion_blur.a", "(?)"));
-	if (auto _tt = Util::HoverTooltipWrapper()) {
-		ImGui::Text("%s", T("feature.post_processing.motion_blur.sample_count_is_doubled_internally_for_smoother_results", "Sample count is doubled internally for smoother results.\nMore samples = better quality but slower performance"));
-	}
+	if (auto _tt = Util::HoverTooltipWrapper())
+		ImGui::TextUnformatted(T("feature.post_processing.motion_blur.sample_count_is_doubled_internally_for_smoother_results", "Sample count is doubled internally for smoother results.\nMore samples = better quality but slower performance"));
 }
 
 void MotionBlur::Draw(TextureInfo& inout_tex)

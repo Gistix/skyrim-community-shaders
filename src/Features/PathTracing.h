@@ -33,9 +33,7 @@ public:
 	{
 		bool Enabled = true;
 		CreationEngineRaytracing::RaytracingSettings RaytracingSettings;
-		CreationEngineRaytracing::GeneralSettings GeneralSettings{
-			.Mode = CreationEngineRaytracing::Mode::PathTracing
-		};
+		CreationEngineRaytracing::GeneralSettings GeneralSettings = { .Mode = CreationEngineRaytracing::Mode::PathTracing };
 		bool StablePlanes = false;
 
 		CreationEngineRaytracing::NRDSettings NRDSettings;

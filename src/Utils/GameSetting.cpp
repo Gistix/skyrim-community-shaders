@@ -217,15 +217,15 @@ namespace Util
 				hover = std::format("{}\n\nNOTE: CS cannot save this game setting directly. Setting {} '{}' might be able to be saved manually in the ini. Use the Copy button to export to clipboard.", settingData.description, collectionName, settingName);
 			else
 				hover = settingData.description;
-			ImGui::Text(hover.c_str());
+			ImGui::TextUnformatted(hover.c_str());
 		}
 		if (settingData.offset != 0) {
 			ImGui::SameLine();
-			if (ImGui::Button(::T("ui.copy", "Copy"))) {
+			if (Util::Button(::T("ui.copy", "Copy"))) {
 				ImGui::SetClipboardText(settingName.c_str());
 			}
 			if (auto _tt = HoverTooltipWrapper()) {
-				ImGui::Text(std::format("Copy {} '{}' to clipboard.", collectionName, settingName).c_str());
+				ImGui::Text("%s", I18n::GetSingleton()->Format("ui.game_setting.copy_tooltip", { { "collection", std::string(collectionName) }, { "name", std::string(settingName) } }, "Copy {collection} '{name}' to clipboard.").c_str());
 			}
 		}
 		ImGui::PopID();  // End unique ID scope

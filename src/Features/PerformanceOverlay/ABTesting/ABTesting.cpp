@@ -1,5 +1,6 @@
 #include "ABTesting.h"
 #include "Features/PerformanceOverlay.h"
+#include "I18n/I18n.h"
 #include "Menu.h"
 #include "Menu/ThemeManager.h"
 #include "State.h"
@@ -24,12 +25,12 @@ void ABTestingManager::Enable()
 {
 	if (!abTestingEnabled) {
 		auto* state = globals::state;
-		auto& performanceOverlay = globals::features::performanceOverlay;
+		auto& menuSettings = globals::menu->GetSettings();
 
 		logger::info("Starting A/B testing with current settings as Variant B (TEST), interval {} seconds.", testInterval);
 
 		// Preserve overlay enabled state before config operations
-		bool overlayWasEnabled = performanceOverlay.settings.ShowInOverlay;
+		bool overlayWasEnabled = menuSettings.ShowPerformanceOverlay;
 
 		// Save current settings as TEST variant (Variant B) in memory
 		testConfigSnapshot = nlohmann::json::object();
@@ -38,7 +39,7 @@ void ABTestingManager::Enable()
 
 		// Load and cache USER settings in memory (to avoid disk I/O during swaps)
 		userConfigSnapshot = nlohmann::json::object();
-		state->Load(State::ConfigMode::USER);
+		state->Load();
 		state->SaveToJson(userConfigSnapshot);
 		hasUserSnapshot = true;
 
@@ -55,7 +56,7 @@ void ABTestingManager::Enable()
 		QueryPerformanceCounter(&lastTestSwitch);
 
 		// Restore overlay enabled state after config operations
-		performanceOverlay.settings.ShowInOverlay = overlayWasEnabled;
+		menuSettings.ShowPerformanceOverlay = overlayWasEnabled;
 
 		logger::info("A/B Testing enabled - starting with Variant B (TEST). Both variants cached in memory for unbiased swapping.");
 	}
@@ -65,10 +66,10 @@ void ABTestingManager::Disable()
 {
 	if (abTestingEnabled) {
 		auto* state = globals::state;
-		auto& performanceOverlay = globals::features::performanceOverlay;
+		auto& menuSettings = globals::menu->GetSettings();
 
 		// Preserve overlay enabled state
-		bool overlayWasEnabled = performanceOverlay.settings.ShowInOverlay;
+		bool overlayWasEnabled = menuSettings.ShowPerformanceOverlay;
 
 		logger::info("Disabling A/B testing. Restoring to Variant B (TEST) config from memory.");
 
@@ -81,7 +82,7 @@ void ABTestingManager::Disable()
 
 		abTestingEnabled = false;
 
-		performanceOverlay.settings.ShowInOverlay = overlayWasEnabled;
+		menuSettings.ShowPerformanceOverlay = overlayWasEnabled;
 	}
 }
 
@@ -91,7 +92,7 @@ void ABTestingManager::Update()
 		return;
 
 	auto* state = globals::state;
-	auto& performanceOverlay = globals::features::performanceOverlay;
+	auto& menuSettings = globals::menu->GetSettings();
 
 	// Check if it's time to swap
 	LARGE_INTEGER currentTime;
@@ -100,7 +101,7 @@ void ABTestingManager::Update()
 	auto remaining = static_cast<float>(testInterval) - seconds;
 
 	if (remaining < 0.0f) {
-		bool overlayWasEnabled = performanceOverlay.settings.ShowInOverlay;
+		bool overlayWasEnabled = menuSettings.ShowPerformanceOverlay;
 
 		// Swap between variants
 		usingTestConfig = !usingTestConfig;
@@ -125,7 +126,7 @@ void ABTestingManager::Update()
 			}
 		}
 
-		performanceOverlay.settings.ShowInOverlay = overlayWasEnabled;
+		menuSettings.ShowPerformanceOverlay = overlayWasEnabled;
 		QueryPerformanceCounter(&lastTestSwitch);
 
 		// Notify the A/B test aggregator of the variant switch
@@ -135,10 +136,10 @@ void ABTestingManager::Update()
 
 void ABTestingManager::DrawSettingsUI()
 {
-	auto& performanceOverlay = globals::features::performanceOverlay;
+	auto& menuSettings = globals::menu->GetSettings();
 
-	if (ImGui::SliderInt("A/B Test Interval", reinterpret_cast<int*>(&testInterval), 0, 10)) {
-		bool overlayWasEnabled = performanceOverlay.settings.ShowInOverlay;
+	if (ImGui::SliderInt(::T("feature.perf_overlay.ab_test_interval", "A/B Test Interval"), reinterpret_cast<int*>(&testInterval), 0, 10)) {
+		bool overlayWasEnabled = menuSettings.ShowPerformanceOverlay;
 		if (testInterval == 0) {
 			Disable();
 		} else if (!abTestingEnabled) {
@@ -146,17 +147,18 @@ void ABTestingManager::DrawSettingsUI()
 		} else {
 			logger::info("Setting new A/B test interval {}.", testInterval);
 		}
-		performanceOverlay.settings.ShowInOverlay = overlayWasEnabled;
+		menuSettings.ShowPerformanceOverlay = overlayWasEnabled;
 	}
 
 	if (auto _tt = Util::HoverTooltipWrapper()) {
-		ImGui::Text(
-			"A/B Testing compares two configurations by automatically swapping between them.\n"
-			"Workflow: Configure your test settings, then enable A/B testing.\n"
-			"- Variant B (TEST) = Your current settings when you enable testing\n"
-			"- Variant A (USER) = Your previously saved user configuration\n"
-			"Testing starts with Variant B, then swaps every N seconds.\n"
-			"Set to 0 to disable and restore TEST settings.");
+		ImGui::Text("%s",
+			::T("feature.perf_overlay.ab_test_interval_tooltip",
+				"A/B Testing compares two configurations by automatically swapping between them.\n"
+				"Workflow: Configure your test settings, then enable A/B testing.\n"
+				"- Variant B (TEST) = Your current settings when you enable testing\n"
+				"- Variant A (USER) = Your previously saved user configuration\n"
+				"Testing starts with Variant B, then swaps every N seconds.\n"
+				"Set to 0 to disable and restore TEST settings."));
 	}
 }
 
@@ -247,9 +249,7 @@ void ABTestingManager::DrawOverlayUI()
 	remaining = std::max(0.0f, remaining);
 
 	// Show current variant and time
-	ImGui::Text(fmt::format("{} : {:.1f}s left",
-		usingTestConfig ? "Variant B (TEST)" : "Variant A (USER)", remaining)
-			.c_str());
+	ImGui::Text("%s", I18n::GetSingleton()->Format("feature.perf_overlay.ab_time_left", { { "variant", usingTestConfig ? ::T("feature.perf_overlay.ab_variant_b", "Variant B (TEST)") : ::T("feature.perf_overlay.ab_variant_a", "Variant A (USER)") }, { "seconds", fmt::format("{:.1f}", remaining) } }, "{variant} : {seconds}s left").c_str());
 
 	// Show what changed (for both variants)
 	if (hasTestSnapshot) {

@@ -8,13 +8,14 @@
 #include "Features/ExtendedMaterials.h"
 #include "Features/ExtendedTranslucency.h"
 #include "Features/HairSpecular.h"
-#include "Features/InverseSquareLighting.h"
 #include "Features/LODBlending.h"
+#include "Features/LightLimitFix.h"
 #include "Features/LinearLighting.h"
 #include "Features/GlobalIllumination.h"
 #include "Features/PathTracing.h"
 #include "Features/Skin.h"
 #include "Features/Upscaling/DXVKInterop.h"
+#include "Features/ViewAtmosphere.h"
 #include "Features/Upscaling.h"
 #include "Features/WetnessEffects.h"
 #include "Globals.h"
@@ -252,16 +253,15 @@ void Raytracing::Execute()
 
 void Raytracing::ExecuteCERT()
 {
-	auto& isl = globals::features::inverseSquareLighting;
-	if (isl.loaded) {
+	// Light Limit Fix owns inverse-square lighting; processing writes each light's effective radius back
+	// to its runtime data, which CERT reads.
+	auto& llf = globals::features::lightLimitFix;
+	if (llf.loaded) {
 		const auto updateLights = [&](const auto& lights) {
 			for (const auto& entry : lights) {
 				auto* bsLight = entry.get();
-				if (bsLight && bsLight->light) {
-					LightLimitFix::LightData light{};
-					light.lightFlags = std::bit_cast<LightLimitFix::LightFlags>(bsLight->light->GetLightRuntimeData().ambient.red);
-					isl.ProcessLight(light, bsLight, bsLight->light.get());
-				}
+				if (bsLight && bsLight->light)
+					(void)llf.ProcessLight(bsLight, bsLight->light.get());
 			}
 		};
 		if (auto* shadowSceneNode = globals::game::smState->shadowSceneNode[0]) {
@@ -622,8 +622,6 @@ void Raytracing::SetupResourcesPostDeferred()
 	SetupSkyHemisphere();
 	SetupWaterFlowMap();
 	SetupSharedTextures();
-	auto& skin = globals::features::skin;
-	SetSkinDetailNormal(skin.loaded && skin.texSkinDetail ? skin.texSkinDetail->resource.get() : nullptr);
 	CompileShaders();
 }
 
@@ -758,12 +756,13 @@ void Raytracing::SetupSharedTextures()
 	setupSharedWrapper(sharedMainTextures, main);
 }
 
-void Raytracing::SetSkinDetailNormal(ID3D11Resource* a_resource)
+bool Raytracing::SetSkinDetailNormal(ID3D11Resource* a_resource)
 {
 	if (!initialized || forcedDisabled)
-		return;
+		return false;
 
 	creationEngineRaytracing->SetSkinDetailNormal(a_resource);
+	return true;
 }
 
 void Raytracing::CompileShaders()
@@ -1078,7 +1077,7 @@ void Raytracing::DrawOverlay()
 	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize;
 
 	// Only allow mouse interaction when the main menu is open
-	if (!menu->IsEnabled) {
+	if (!menu->IsOpen()) {
 		windowFlags |= ImGuiWindowFlags_NoInputs;
 	}
 
@@ -1260,7 +1259,7 @@ void Raytracing::UpdateFeatureData()
 		featureData->LinearLighting.enableLinearLighting = globals::features::linearLighting.IsLinearLightingActive();
 		featureData->LinearLighting.enableACEScg = globals::features::linearLighting.IsACEScgActive();
 		featureData->LinearLighting.isMainOrLoadingMenu = linearLighting.isMainOrLoadingMenu;
-		featureData->LinearLighting.vanillaDiffuseColorMult = linearLighting.vanillaDiffuseColorMult;
+		featureData->LinearLighting.vanillaDiffuseColorMult = 1.0f;  // Removed from Linear Lighting; neutral for CERT
 		featureData->LinearLighting.directionalLightMult = linearLighting.directionalLightMult;
 		featureData->LinearLighting.pointLightMult = linearLighting.pointLightMult;
 		featureData->LinearLighting.ambientMult = linearLighting.ambientMult;
@@ -1287,6 +1286,8 @@ void Raytracing::UpdateFeatureData()
 	// Exponential Height Fog
 	{
 		const auto ehf = globals::features::exponentialHeightFog.GetCommonBufferData();
+		// Volume quality tuning moved from the fog feature to View Atmosphere
+		const auto& volume = globals::features::viewAtmosphere.settings;
 		featureData->ExponentialHeightFog.enabled = ehf.enabled;
 		featureData->ExponentialHeightFog.useDynamicCubemaps = ehf.useDynamicCubemaps;
 		featureData->ExponentialHeightFog.startDistance = ehf.startDistance;
@@ -1303,25 +1304,25 @@ void Raytracing::UpdateFeatureData()
 		featureData->ExponentialHeightFog.fogInscatteringColor = ehf.fogInscatteringColor;
 		featureData->ExponentialHeightFog.originalFogColorAmount = ehf.originalFogColorAmount;
 		featureData->ExponentialHeightFog.volumetricFogEnabled = ehf.volumetricFogEnabled;
-		featureData->ExponentialHeightFog.volumetricGridPixelSize = ehf.volumetricGridPixelSize;
-		featureData->ExponentialHeightFog.volumetricGridSizeZ = ehf.volumetricGridSizeZ;
-		featureData->ExponentialHeightFog.volumetricFogDistance = ehf.volumetricFogDistance;
+		featureData->ExponentialHeightFog.volumetricGridPixelSize = volume.nearPixelSize;
+		featureData->ExponentialHeightFog.volumetricGridSizeZ = volume.nearSlices;
+		featureData->ExponentialHeightFog.volumetricFogDistance = volume.nearRange;
 		featureData->ExponentialHeightFog.volumetricFogStartDistance = ehf.volumetricFogStartDistance;
 		featureData->ExponentialHeightFog.volumetricFogNearFadeInDistance = ehf.volumetricFogNearFadeInDistance;
 		featureData->ExponentialHeightFog.volumetricFogExtinctionScale = ehf.volumetricFogExtinctionScale;
 		featureData->ExponentialHeightFog.volumetricFogAlbedo = ehf.volumetricFogAlbedo;
 		featureData->ExponentialHeightFog.volumetricFogEmissive = ehf.volumetricFogEmissive;
 		featureData->ExponentialHeightFog.volumetricDirectionalScatteringIntensity = ehf.volumetricDirectionalScatteringIntensity;
-		featureData->ExponentialHeightFog.volumetricShadowBias = ehf.volumetricShadowBias;
-		featureData->ExponentialHeightFog.volumetricDepthDistributionScale = ehf.volumetricDepthDistributionScale;
+		featureData->ExponentialHeightFog.volumetricShadowBias = volume.shadowBias;
+		featureData->ExponentialHeightFog.volumetricDepthDistributionScale = volume.depthDistribution;
 		featureData->ExponentialHeightFog.volumetricSkyLightingIntensity = ehf.volumetricSkyLightingIntensity;
 		featureData->ExponentialHeightFog.volumetricFogScatteringDistribution = ehf.volumetricFogScatteringDistribution;
-		featureData->ExponentialHeightFog.volumetricHistoryWeight = ehf.volumetricHistoryWeight;
-		featureData->ExponentialHeightFog.volumetricHistoryMissSampleCount = ehf.volumetricHistoryMissSampleCount;
-		featureData->ExponentialHeightFog.volumetricSampleJitterMultiplier = ehf.volumetricSampleJitterMultiplier;
-		featureData->ExponentialHeightFog.volumetricUpsampleJitterMultiplier = ehf.volumetricUpsampleJitterMultiplier;
+		featureData->ExponentialHeightFog.volumetricHistoryWeight = volume.historyWeight;
+		featureData->ExponentialHeightFog.volumetricHistoryMissSampleCount = volume.historyMissSamples;
+		featureData->ExponentialHeightFog.volumetricSampleJitterMultiplier = volume.sampleJitter;
+		featureData->ExponentialHeightFog.volumetricUpsampleJitterMultiplier = volume.lookupJitter;
 		featureData->ExponentialHeightFog.volumetricLocalLightScatteringIntensity = ehf.volumetricLocalLightScatteringIntensity;
-		featureData->ExponentialHeightFog.pad0 = ehf.pad0;
+		featureData->ExponentialHeightFog.pad0 = {};
 	}
 
 	// LOD Blending
@@ -1416,7 +1417,7 @@ void Raytracing::FetchVolumetricVisibility()
 
 	// The volume's matrices live in FeatureData (b6): refresh it now so the passes after Execute
 	// see the same frame's matrices as the texture just bound.
-	if (auto* featureDataCB = globals::state->featureDataCB) {
+	if (auto* featureDataCB = globals::state->featureDataCB.get()) {
 		auto [data, size] = GetFeatureBufferData(true);
 		featureDataCB->Update(data, size);
 	}

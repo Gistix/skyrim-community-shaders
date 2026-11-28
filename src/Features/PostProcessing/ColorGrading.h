@@ -68,15 +68,17 @@ struct ColorGrading : public PostProcessFeature
 
 		bool useOpenDrt = false;
 		std::string currentTonemapper = "GT7";
-		std::array<float4, 2> tonemapParams = { float4{ 1.f, 2.f, 0.f, 0.f }, float4{ 0.f, 0.f, 0.f, 0.f } };
-		float3 gameCinematicBlend = { 1.0f, 1.0f, 1.0f };
+		std::array<float4, 2> tonemapParams = { float4{ 1.f, 1e-4f, 0.f, 0.f }, float4{ 0.f, 0.f, 0.f, 0.f } };
+		float3 gameCinematicBlend = { 0.f, 0.f, 0.f };
 		float gameFadeBlend = 1.0f;
-		float gameTintBlend = 1.0f;
-		bool useLog = false;
+		float gameTintBlend = 0.f;
+		bool useLog = true;
 		uint logType = 0;
-		bool invertLog = false;
+		bool invertLog = true;
 		bool enableTonemap = true;
-		int processColorSpace = 0;
+		/// When HDR Display is on and the selected tonemapper is SDR-only, expand via Pumbo AutoHDR.
+		bool enableAutoHDR = true;
+		int processColorSpace = 5;
 
 		OpenDRTSettings odrtConfig;
 	} settings;
@@ -145,34 +147,48 @@ struct ColorGrading : public PostProcessFeature
 	};
 	std::unique_ptr<ConstantBuffer> colorCB = nullptr;
 
-	std::unique_ptr<Texture2D> texColor = nullptr;
 	std::unique_ptr<Texture3D> texLUT = nullptr;
 
 	static constexpr int LUTDim = 64;
 
 	bool recompileFlag = true;
 	bool saveImagesFlag = false;
+	winrt::com_ptr<ID3D11VertexShader> colorgradingVS = nullptr;
 	winrt::com_ptr<ID3D11PixelShader> colorgradingPS = nullptr;
 	winrt::com_ptr<ID3D11ComputeShader> lutgenCS = nullptr;
 
 	winrt::com_ptr<ID3D11SamplerState> linearSampler = nullptr;
 
 	virtual void SetupResources() override;
-	virtual void CreateScreenResources() override;
-	virtual void ReleaseScreenResources() override;
 	virtual void ClearShaderCache() override;
+	/** @brief Drop in-memory PS/CS and recompile for the current tonemapper; keeps disk cache. */
+	void ReloadActiveShaders();
+	void ReleaseActiveShaders();
 	void CompileShaders();
 
 	virtual void RestoreDefaultSettings() override;
 	virtual void LoadSettings(json&) override;
 	virtual void SaveSettings(json&) override;
+	virtual void ApplyContextualDefaults(json&) const override;
 
 	virtual void DrawSettings() override;
 
 	virtual void Draw(TextureInfo&) override;
+	/// @brief Refreshes the active shaders if needed and checks whether grading can run.
+	bool PrepareDraw();
+	/// @brief Updates grading constants and regenerates the LUT when its inputs change.
+	void UpdateConstantsAndLUT();
+	/// @brief Runs requested diagnostic captures after the graded output is ready.
+	void FinishDraw(const Texture2D& colorOutput);
 	void UpdateColorSpaceTransforms(bool hdrEnabled = false);
 
-	void OutputTextures();
+	/**
+	 * @brief True when HDR Display is on, tonemapping is enabled, the active tonemapper is
+	 *        SDR-only (not OpenDRT / not supportsHDR), and the user enabled AutoHDR.
+	 */
+	bool WantsAutoHDR() const;
+
+	void OutputTextures(const Texture2D& colorOutput);
 
 	// Debug: tonemapping curve via GPU evaluation
 	static constexpr int CurveSamples = 256;
@@ -184,7 +200,12 @@ struct ColorGrading : public PostProcessFeature
 	std::array<float, CurveSamples> curveG = {};
 	std::array<float, CurveSamples> curveB = {};
 	bool curveReadbackRequested = false;
-	int curveReadbackRequestFrame = -1;
+	int64_t curveReadbackRequestFrame = -1;
 	bool curveNeedsUpdate = true;
 	std::array<char, sizeof(ColorCB)> prevCurveCB = {};
+	// Inputs of the last LUT generation, so an unchanged LUT is not regenerated every frame.
+	std::array<char, sizeof(ColorCB)> lutKey = {};
+	ID3D11ComputeShader* lutShader = nullptr;
+	uint64_t lutGeneration = 0;
+	bool lutValid = false;
 };

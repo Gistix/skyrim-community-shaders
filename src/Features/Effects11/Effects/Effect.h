@@ -4,8 +4,8 @@
 #include <filesystem>
 #include <winrt/base.h>
 
-#include "Profiler.h"
 #include "../TextureManager.h"
+#include "Profiler.h"
 
 class Effect
 {
@@ -22,7 +22,8 @@ public:
 
 	// Settings methods
 	bool Load();
-	void Save();
+	/** @brief Writes the values and weather overrides to the preset. @return False when a write failed. */
+	bool Save();
 
 	// Effect lifecycle
 	virtual bool Apply();   // Clear resources, load settings, recompile, create resources
@@ -125,6 +126,16 @@ public:
 
 		float vectorValue[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
+		float baseFloatValue = 0.0f;
+		float baseVectorValue[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+		// Value compiled into the shader, before the preset ini is applied ("Reset to default")
+		float defaultFloatValue = 0.0f;
+		int defaultIntValue = 0;
+		bool defaultBoolValue = false;
+		float defaultVectorValue[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		bool hasDefaultValue = false;
+
 		// UI properties
 		float floatMin = 0.0f;
 		float floatMax = 1.0f;
@@ -134,6 +145,7 @@ public:
 		int sourceOrder = INT_MAX;
 		bool isLabel = false;
 		bool isReadOnly = false;
+		bool isPatched = false;
 		bool isDefine = false;
 		bool isHidden = false;
 		bool isTopLevel = false;
@@ -152,6 +164,26 @@ public:
 	};
 
 	std::vector<UIVariable> uiVariables;
+
+	static bool IsWeatherSeparated(const UIVariable& uiVar) { return !uiVar.separation.empty() && uiVar.separation != "None"; }
+	/** @brief True for a vector saved as one key per component (KeyX, KeyY, ...). */
+	static bool IsPerComponentVector(const UIVariable& uiVar);
+	/** @brief Ini key suffixes of a per-component vector's components. */
+	static constexpr const char* kComponentSuffixes[] = { "X", "Y", "Z", "W" };
+	/** @brief Component count of a Float or FloatN variable. */
+	static int GetComponentCount(UIVariableType type);
+	/** @brief The ini key a variable is saved under: its UniqueName, else Group.UIName. */
+	static std::string GetVariableIniKey(const UIVariable& uiVar);
+	/** @brief Removes spaces around dots, which D3DPreprocess and ENB's #x place differently. */
+	static std::string NormalizeIniKey(std::string_view key);
+	static void CaptureBaseValue(UIVariable& uiVar);
+	/** @brief Records the current value as the shader default. Only meaningful before the ini is applied. */
+	static void CaptureDefaultValue(UIVariable& uiVar);
+	/** @brief Restores the shader default captured by CaptureDefaultValue. @return False when none was captured. */
+	static bool RestoreDefaultValue(UIVariable& uiVar);
+	void CaptureBaseValues();
+	/** @brief Writes edited weather values to their files. @return False when a write failed. */
+	virtual bool SaveWeatherOverrides() { return true; }
 
 	struct GroupMeta
 	{
@@ -229,15 +261,16 @@ public:
 
 	struct TechniqueSequenceResult
 	{
-		bool executed = false;
-		bool inOutput = false;
+		bool executed = false;  ///< At least one technique wrote the chain output (a_output or a_temp)
+		bool inOutput = false;  ///< The chain result is in a_output
+		bool inTemp = false;    ///< The chain result is in a_temp
 	};
 
 	// Execute a technique sequence with ping-pong rendering
 	TechniqueSequenceResult ExecuteTechniqueSequence(const std::string& a_baseTechniqueName, ID3D11ShaderResourceView* a_input, TextureManager::Texture& a_output, TextureManager::Texture& a_temp);
 
-	// Execute a single technique
-	void ExecuteTechnique(const std::string& techniqueName, TextureManager::Texture& output);
+	/** @brief Renders a single technique into output. @return False when the effect or technique is missing or invalid and nothing was rendered. */
+	bool ExecuteTechnique(const std::string& techniqueName, TextureManager::Texture& output);
 
 	// Allow EffectManager to setup common variables
 	ID3DX11Effect* GetEffect() const { return effect.get(); }
@@ -269,12 +302,10 @@ public:
 
 	virtual bool IsTechniqueEnabled(TechniqueInfo&) { return true; }
 
-protected:
-	static bool IsPerComponentVector(const UIVariable& uiVar);
-	std::string GetVariableIniKey(const UIVariable& uiVar);
-
 private:
 	bool LoadFXFile();
+	/** @brief Builds variable, texture, technique and UI state from the created effect. */
+	void ReflectCompiledEffect();
 
 	std::unordered_map<std::string, ID3DX11EffectVariable*> variableCache;
 	std::unordered_map<std::string, TextureManager::Texture*> commonTexturePointerCache;
@@ -291,4 +322,12 @@ private:
 
 	void LoadUIVariableValue(UIVariable& uiVar);
 	void LoadVariableFromString(UIVariable& uiVar, const std::string& value);
+
+	/** @brief Each ini key once, with the last value written to it, in first-write order. */
+	std::vector<std::pair<std::string, std::string>> SerializeValues() const;
+	/** @brief Records the current values as the ones on disk. */
+	void CaptureSavedValues();
+
+	/// Ini values as last loaded or saved, so Save writes only edited keys and an unedited preset needs no write access.
+	std::unordered_map<std::string, std::string> savedValues;
 };

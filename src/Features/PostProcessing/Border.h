@@ -13,26 +13,23 @@ struct Border : public PostProcessFeature
 
 	struct Settings
 	{
-		float3 BorderColor;
-		float DepthThreshold;
-		float4 Scale;
+		float3 BorderColor = { 0.f, 0.f, 0.f };
+		float DepthThreshold = 0.f;
+		float4 Scale = { 0.f, 0.f, 0.f, 0.f };
 	} settings;
 
 	struct alignas(16) BorderCB
 	{
 		float4 BorderColor;
 		float4 Scale;
+		float4 BufferDim;
 	};
 	eastl::unique_ptr<ConstantBuffer> borderCB = nullptr;
-
-	eastl::unique_ptr<Texture2D> texOutput = nullptr;
 
 	winrt::com_ptr<ID3D11ComputeShader> borderCS = nullptr;
 	winrt::com_ptr<ID3D11ComputeShader> borderClearMVCS = nullptr;
 
 	virtual void SetupResources() override;
-	virtual void CreateScreenResources() override;
-	virtual void ReleaseScreenResources() override;
 	virtual void ClearShaderCache() override;
 	void CompileComputeShaders();
 
@@ -44,7 +41,6 @@ struct Border : public PostProcessFeature
 
 	virtual void Draw(TextureInfo&) override;
 
-	/// Clear motion vectors in border areas before frame generation copies them.
-	/// Must be called before CopySharedD3D12Resources to prevent FrameGen artifacts.
+	/// Clear the copied frame-generation vectors after the border color is committed.
 	void ClearMotionVectorsForFrameGen();
 };

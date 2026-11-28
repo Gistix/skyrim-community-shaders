@@ -48,11 +48,7 @@ namespace Util
 	 */
 	std::string GetFormDisplayName(RE::FormID formId);
 
-	/**
-	 * @brief Get the editor ID for a form.
-	 * @param form The form to look up.
-	 * @return The editor ID string, or empty string if not available.
-	 */
+	/** @brief The form's editor ID, kept by the game or by EditorIDCache, or "" when neither has one. */
 	std::string GetFormEditorID(const RE::TESForm* form);
 
 	/**

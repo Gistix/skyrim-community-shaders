@@ -1,349 +1,266 @@
 #pragma once
 
+#include <span>
+#include <variant>
+
 #include "Buffer.h"
-#include "GrassMeshLibrary.h"
+#include "GrassBucket.h"
 
-struct BucketKey
-{
-	uint32_t meshId = 0;
-	// The remaining fields only key the bucket when meshId == 0. Texture and vertex format alone would let
-	// two variant .nifs share one bucket, which draws each other's instances against a single cached index count.
-	RE::NiSourceTexture* tex = nullptr;
-	uint32_t triCount = 0;
-	uint64_t descVal = 0;
-	bool operator==(const BucketKey&) const = default;
-};
-
-struct BucketKeyHash
-{
-	size_t operator()(const BucketKey& k) const
-	{
-		return (std::hash<uint32_t>{}(k.meshId) * 31) ^
-		       std::hash<void*>{}(k.tex) ^
-		       (std::hash<uint32_t>{}(k.triCount) * 131) ^
-		       (std::hash<uint64_t>{}(k.descVal) << 1);
-	}
-};
-
-/** @brief One captured group of grass instances: raw half-packed records plus placement data. */
-struct BucketSlice
-{
-	RE::BSMultiStreamInstanceTriShape* shape = nullptr;
-	std::vector<uint8_t> data;  // raw 32-byte half-packed instance records
-	uint32_t count = 0;
-	float fadeStart = 0.0f;
-	RE::NiPoint3 origin;
-	uint32_t bufferOffset = UINT32_MAX;
-	// Origin-relative extent decoded at capture; world AABB = origin + [localMin, localMax].
-	RE::NiPoint3 localMin{ 0.0f, 0.0f, 0.0f };
-	RE::NiPoint3 localMax{ 0.0f, 0.0f, 0.0f };
-};
-
-// Optimized 32-byte boxes for the cull compute shader to read.
-struct SliceBounds
-{
-	alignas(16) float lo[4]{};
-	alignas(16) float hi[4]{};
-};
-static_assert(sizeof(SliceBounds) == 32);
-
-/** @brief A capture queued by the cell-load hooks, applied to a bucket on the next grass frame. */
+/** @brief Retains a captured group and its resources until the render thread admits it. */
 struct PendingCapture
 {
-	RE::BSMultiStreamInstanceTriShape* shape = nullptr;
-	RE::NiSourceTexture* diffuseTexture = nullptr;
-	std::vector<uint8_t> bytes;
-	uint32_t count = 0;
-	uint64_t descVal = 0;
-	RE::NiPoint3 origin;
-	RE::NiPoint3 localMin{ 0.0f, 0.0f, 0.0f };
-	RE::NiPoint3 localMax{ 0.0f, 0.0f, 0.0f };
+	GrassInstanceSlice slice;
+	std::vector<uint8_t> sourceData;
+	std::shared_ptr<GrassShapeRegistration> shape;
+	GrassDrawResources drawResources;
 };
 
-// Offset of the indirect args block. Uses an offset of 12 so the instance count lands on byte 16, as required for the raw UAV to have 16 byte alignment.
-// Since instance count is the second uint32_t in the args, leading padding is needed so the instance count is at offset 16 as required by the raw UAV.
-inline constexpr uint32_t argsByteOffset = 12;
-inline constexpr uint32_t instanceCountOffset = argsByteOffset + sizeof(uint32_t);  // 16
-
-/** @brief Contains the instance data, GPU buffers and per-frame cull results for each grass type. */
-struct GrassBucket
-{
-	ID3D11Buffer* instanceBuf = nullptr;
-	ID3D11ShaderResourceView* instanceSRV = nullptr;
-	ID3D11Buffer* originBuf = nullptr;
-	ID3D11ShaderResourceView* originSRV = nullptr;
-
-	ID3D11Buffer* compactedBuf = nullptr;
-	ID3D11UnorderedAccessView* compactedUAV = nullptr;
-	ID3D11Buffer* extrasBuf = nullptr;
-	ID3D11UnorderedAccessView* extrasUAV = nullptr;
-	ID3D11ShaderResourceView* extrasSRV = nullptr;
-	ID3D11Buffer* argsBuf = nullptr;
-	// Windows onto args[1] alone, so the cull CS adds survivors straight into the indirect args.
-	ID3D11UnorderedAccessView* argsUAV = nullptr;
-	// Holds the middle and far LOD counts in one UAV; copied into their indirect args after culling.
-	ID3D11Buffer* lodCounterBuf = nullptr;
-	ID3D11UnorderedAccessView* lodCounterUAV = nullptr;
-
-	/** @brief A compaction bin and indirect draw for one LOD tier, allocated only when that tier's mesh loaded. */
-	struct LODBin
-	{
-		ID3D11Buffer* compactedBuf = nullptr;
-		ID3D11UnorderedAccessView* compactedUAV = nullptr;
-		ID3D11Buffer* extrasBuf = nullptr;
-		ID3D11UnorderedAccessView* extrasUAV = nullptr;
-		ID3D11ShaderResourceView* extrasSRV = nullptr;
-		ID3D11Buffer* argsBuf = nullptr;
-		bool argsIndexCountWritten = false;
-		uint32_t capacityInstances = 0;
-		bool active = false;
-
-		/** @brief Releases this bin's buffers and views. */
-		void Release()
-		{
-			auto rel = [](auto*& p) { if (p) { p->Release(); p = nullptr; } };
-			rel(compactedUAV);
-			rel(compactedBuf);
-			rel(extrasSRV);
-			rel(extrasUAV);
-			rel(extrasBuf);
-			rel(argsBuf);
-			capacityInstances = 0;
-			argsIndexCountWritten = false;
-			active = false;
-		}
-	};
-
-	// Indexed by GrassMeshLibrary::LODTier. Instances land in the main bin unless a tier claims them.
-	std::array<LODBin, (size_t)GrassMeshLibrary::LODTier::kCount> lodBins;
-
-	// Source mesh id, for easy lookup of the LOD mesh.
-	uint32_t meshId = 0;
-	// BucketKey only carries the texture for unresolved meshes, so keep it here for re-detection. Owned,
-	// since re-detection dereferences it long after the shader property that supplied it may have gone.
-	RE::NiPointer<RE::NiSourceTexture> diffuseTexture;
-
-	uint32_t cullSlot = UINT32_MAX;
-	bool typeParamsValid = false;
-	float wavePeriod = 1.0f;
-	RE::NiPoint3 boundCenter{};
-	float modelRadius = 128.0f;
-	float distScale = 1.0f;
-	float minPixelScale = 1.0f;
-	bool isComplex = false;
-	bool argsIndexCountWritten = false;
-
-	uint32_t capacityInstances = 0;
-	uint32_t totalInstances = 0;
-	std::vector<BucketSlice> slices;
-	std::vector<SliceBounds> sliceBounds;  // parallel to slices; same size, same order
-
-	// Adjacent same-cell slices merged so each run is one slice-table entry.
-	struct alignas(16) SliceRun
-	{
-		SliceBounds bounds{};
-		uint32_t firstSliceOffset = 0;
-		uint32_t instanceCount = 0;
-		uint32_t pad[2]{};
-	};
-	STATIC_ASSERT_ALIGNAS_16(SliceRun);
-
-	std::vector<SliceRun> sliceRuns;
-	bool clustersValid = false;
-	bool dirty = false;
-	// Removals leaves gaps, so compact on the gpu to avoid a full rebuild from the CPU.
-	bool needsCompact = false;
-	uint32_t firstNewSlice = UINT32_MAX;
-	// The lowest stale slice that the rebuild will start from. When set to UINT32_MAX and dirty is true, all slices are rebuilt.
-	uint32_t rebuildFromSlice = UINT32_MAX;
-
-	// Atomic to make sure only one culling job queues the bucket per frame, ensuring setup is only done once per type per frame.
-	std::atomic<uint32_t> lastQueuedFrame{ UINT32_MAX };
-
-	uint32_t drawnFrame = UINT32_MAX;
-	// Identifies the pass by the passEnum + pixel-shader descriptor to prevent buckets from being drawn more than once per frame.
-	uint64_t drawnPassKey = UINT64_MAX;
-
-	RE::NiPoint3 coarseMin{};
-	RE::NiPoint3 coarseMax{};
-	bool coarseValid = false;
-	bool cullVisible = false;
-
-	// This frame's window into the shared slice table and the instances the dispatch must cover.
-	uint32_t sliceTableOffset = 0;
-	uint32_t sliceTableCount = 0;
-	uint32_t visibleInstances = 0;
-
-	/** @brief Drops this frame's cull verdict, so a skipped or failed cull cannot be reissued from stale args. */
-	void ResetCullState()
-	{
-		cullSlot = UINT32_MAX;
-		cullVisible = false;
-		sliceTableCount = 0;
-		visibleInstances = 0;
-	}
-
-	GrassBucket() = default;
-	// Owns raw COM pointers released in the destructor, so a copy would double-release them.
-	GrassBucket(const GrassBucket&) = delete;
-	GrassBucket& operator=(const GrassBucket&) = delete;
-
-	/** @brief Releases the GPU buffers and views, while keeping the instance data and slices. */
-	void ReleaseResources()
-	{
-		auto rel = [](auto*& p) { if (p) { p->Release(); p = nullptr; } };
-		rel(instanceBuf);
-		rel(instanceSRV);
-		rel(originBuf);
-		rel(originSRV);
-		rel(compactedBuf);
-		rel(compactedUAV);
-		rel(extrasBuf);
-		rel(extrasUAV);
-		rel(extrasSRV);
-		rel(argsUAV);
-		rel(argsBuf);
-		rel(lodCounterUAV);
-		rel(lodCounterBuf);
-		for (LODBin& bin : lodBins)
-			bin.Release();
-		capacityInstances = 0;
-		argsIndexCountWritten = false;
-	}
-
-	/** @brief Releases everything including instance data and slices. */
-	void Release()
-	{
-		ReleaseResources();
-		totalInstances = 0;
-		slices.clear();
-		sliceBounds.clear();
-		sliceRuns.clear();
-		clustersValid = false;
-	}
-
-	~GrassBucket() { Release(); }
-};
-
-/** @brief Container for the grass instance data, staged captures, the buckets they fold into, and their GPU buffers. */
+/** @brief Owns grass buckets, staged lifecycle events and GPU resources. */
 class GrassBucketStore
 {
 public:
-	/** @brief Feature settings the store needs, refreshed once per grass frame. */
+	/** @brief Settings used for this frame's uploads and LOD selection. */
 	struct FrameParams
 	{
 		bool enableMeshLOD = false;
 		bool enableMidLOD = false;
 		bool enableFarLOD = false;
-		float fadeStart = 0.0f;  // stamped on newly captured slices as their fade-in start
+		float fadeStart = 0.0f;  // Slices uploaded this frame begin fading in at this time.
 	};
 
-	/** @brief Creates the complex-grass detection buffers. */
-	void SetupResources();
+	/** @brief Proxy groups published by the render thread for drawing. */
+	struct CullSnapshot
+	{
+		/** @brief Buckets with matching engine pass state, drawn through one proxy. */
+		struct ProxyGroup
+		{
+			RE::NiPointer<RE::BSMultiStreamInstanceTriShape> proxy;
+			std::vector<GrassBucket*> buckets;
+		};
 
-	/** @brief Releases the cached detection shader so it recompiles on next use. */
-	void ClearShaderCache();
+		/** @brief Returns the bucket group this proxy draws, or null for any other geometry. */
+		const ProxyGroup* FindGroup(const RE::BSGeometry* geometry) const
+		{
+			for (const auto& group : proxyGroups) {
+				if (group.proxy.get() == geometry)
+					return &group;
+			}
+			return nullptr;
+		}
 
-	void BeginFrame(const FrameParams& params) { frameParams = params; }
+		// Bucket membership changes at frame end, before a replacement snapshot is published.
+		std::vector<ProxyGroup> proxyGroups;
+	};
 
-	/** @brief Applies staged removals and captures, then uploads dirty buckets. Caller holds bucketMutex. */
-	void ApplyPending(ID3D11Device* device, ID3D11DeviceContext* ctx);
+	/** @brief Joins workers and releases engine references before the lifecycle mutex is destroyed. */
+	~GrassBucketStore();
 
-	/** @brief Re-evaluates cached complex-grass measurements for every bucket when the threshold changes. Caller holds bucketMutex. */
-	void RefreshComplexGrass(float threshold, ID3D11DeviceContext* ctx);
+	/** @brief Updates this frame's upload and LOD settings. */
+	void BeginFrame(const FrameParams& params)
+	{
+		frameParams = params;
+	}
 
-	/** @brief Captures one GID group's instance records from the cell-load hooks. */
-	void CaptureGIDGroup(RE::BSMultiStreamInstanceTriShape* shape, RE::BSMultiStreamInstanceTriShape::GroupHeader* header, const uint16_t* instanceData, size_t dataBytes);
+	/** @brief Uploads admitted slices without changing this frame's bucket membership. */
+	void UploadPending(ID3D11DeviceContext* ctx);
 
-	/** @brief Stages a raw instance-record capture. Returns false when the stride is not the expected 32 bytes, defaulting to vanilla rendering. */
-	bool StageCapture(RE::BSMultiStreamInstanceTriShape* shape, const void* src, uint32_t count, uint32_t stride, uint64_t descVal, RE::NiSourceTexture* tex);
+	/** @brief Applies completed lifecycle events and publishes the next frame's proxies. */
+	void EndFrame();
 
-	/** @brief Stages a dead shape for removal on the next grass frame. */
+	/** @brief Registers a model and queues captures of its existing instance groups. */
+	void RegisterModel(RE::BSMultiStreamInstanceTriShape* shape, const char* modelPath);
+
+	/** @brief Copies an engine group's instance data for background packing. */
+	void CaptureEngineGroup(RE::BSMultiStreamInstanceTriShape* shape, uint32_t engineGroup);
+
+	/** @brief Captures attached cache groups that have not already been queued. */
+	void CaptureQueuedGroups();
+
+	/** @brief Removes the engine group, invalidates its captures, and queues render-thread removal. */
+	void RemoveEngineGroup(RE::BSMultiStreamInstanceTriShape* shape, uint32_t engineGroup,
+		void (*remove)(RE::BSMultiStreamInstanceTriShape*, uint32_t));
+
+	/** @brief Invalidates a shape's registration and queues removal of its captured chunks. */
 	void StageRemoval(RE::BSMultiStreamInstanceTriShape* shape);
 
-	/** @brief Marks a bucket's representative shape for this frame as having been queued for setup. Returns true when there is no instanced bucket or first of its bucket this frame. */
-	bool ClaimQueueSlot(RE::BSMultiStreamInstanceTriShape* shape, uint32_t frame);
+	/** @brief Returns the current draw snapshot; consume its bucket pointers before frame-end updates. */
+	const CullSnapshot* GetCullSnapshot() const { return publishedSnapshot.load(std::memory_order_acquire); }
 
-	/** @brief Drops staged captures and removals without applying them. */
-	void DiscardPending();
+	/** @brief Publishes the proxy set after frame-end lifecycle changes. */
+	void PublishCullSnapshot();
 
-	/** @brief Recomputes a bucket's padded union AABB over all of its slices. */
-	void UpdateCoarseBounds(GrassBucket& b);
+	/** @brief Looks up and retains a registration under the lifecycle mutex. */
+	std::shared_ptr<GrassShapeRegistration> FindShape(RE::BSMultiStreamInstanceTriShape* shape);
 
-	/** @brief Allocates/frees one of a bucket's LOD compaction bins. Returns true if the bin is successfully allocated. */
-	bool EnsureLODBin(GrassBucket& b, GrassMeshLibrary::LODTier tier, ID3D11Device* device);
+	/** @brief Resolves LOD meshes and updates bounds padding before culling. */
+	void PrepareBucket(GrassBucket& bucket);
 
+	/** @brief Adds uploaded slices to cached runs, rebuilding invalidated runs. */
+	void MergeSlicesIntoRuns(GrassBucket& bucket);
+
+	/** @brief Recomputes the coarse bounds from the live cached runs. */
+	static void RecomputeCoarseBounds(GrassBucket& bucket);
+
+	/** @brief Uploads changed cull groups up to the bucket's available capacity. */
+	void UploadCullGroups(GrassBucket& bucket, ID3D11DeviceContext* ctx);
+
+	/** @brief Allocates shared cull output and assigns each visible bucket a range. */
+	bool PrepareCullOutputs(std::span<GrassBucket*> visible);
+
+	/** @brief Shared indirect arguments for the current visible-bucket order. */
+	std::unique_ptr<Buffer> arguments;
+
+	/** @brief Compacted records written by culling and read by the draws. */
+	GrassCullBuffers cullOutput;
+
+	/** @brief Packed source records of every bucket, read by culling and the vertex shader. */
+	ID3D11ShaderResourceView* InstancePoolSRV() const { return instancePool.buffer ? instancePool.buffer->srv.get() : nullptr; }
+	/** @brief Shared cull groups read by culling and the vertex shader. */
+	ID3D11ShaderResourceView* GroupPoolSRV() const { return groupPool.buffer ? groupPool.buffer->srv.get() : nullptr; }
+
+	/** @brief Creates a shader-readable structured buffer with its SRV; throws on failure. */
+	static std::unique_ptr<Buffer> CreateStructuredBuffer(uint32_t count, uint32_t stride, const char* name);
+
+	// Records address groups relative to their bucket, so the group pool is bounded only by the 128 MB every device supports;
+	// raw views address at most 2^27 DWORDs of instances.
+	inline static constexpr uint32_t kMaxPoolGroups = (128u << 20) / sizeof(CullGroup);
+	inline static constexpr uint32_t kMaxPoolInstances = (1u << 27) * 4 / kSourceStride;
+
+	std::unordered_map<GrassBucketKey, GrassBucket, GrassBucketKeyHash> buckets;
 	GrassMeshLibrary meshLibrary;
 
-	std::unordered_map<BucketKey, GrassBucket, BucketKeyHash> buckets;
-	// Callers hold this across the whole lifetime of a buckets traversal, and across ApplyPending and
-	// RefreshComplexGrass, which iterate without locking internally. UpdateGrass takes it for its full
-	// body, so everything it calls is already covered; taking it again there would deadlock.
-	std::mutex bucketMutex;
-
 private:
-	/** @brief Removes dead shapes' slices from their buckets and drops them from the lookup maps. */
-	void ApplyRemovals(const std::vector<RE::BSMultiStreamInstanceTriShape*>& removes);
+	struct Removal
+	{
+		std::shared_ptr<GrassShapeRegistration> shape;
+		uint32_t engineGroup = UINT32_MAX;
+		std::shared_ptr<GrassGroupLifetime> lifetime;
+	};
+	using PendingEvent = std::variant<PendingCapture, Removal>;
 
-	/** @brief Folds staged captures into buckets, creating buckets and slices as needed. */
-	void ApplyCaptures(std::vector<PendingCapture>& captures);
+	/** @brief Locks the engine's shared instance-group table. */
+	class EngineGroupLock
+	{
+	public:
+		EngineGroupLock();
+		~EngineGroupLock();
+		EngineGroupLock(const EngineGroupLock&) = delete;
+		EngineGroupLock& operator=(const EngineGroupLock&) = delete;
 
-	/** @brief Rebuilds or appends to the GPU buffers of buckets whose slices changed. */
-	void UploadDirtyBuckets(ID3D11Device* device, ID3D11DeviceContext* ctx);
+	private:
+		inline static REL::Relocation<volatile long*> word{ REL::RelocationID(524610, 411250) };
+	};
 
-	/** @brief Closes the gaps left by removals with device-side copies, reassigning slice offsets.
-	    Returns false when the survivors cannot be shifted and a full rebuild is needed instead. */
-	bool CompactBucket(GrassBucket& b, ID3D11Device* device, ID3D11DeviceContext* ctx);
+	/** @brief Packs native 32-byte records into the layout decoded by Common/GrassInstance.hlsli. */
+	static void PackInstances(GrassInstanceSlice& slice, const void* sourceData);
 
-	/** @brief Re-assembles and re-uploads a bucket's instance data from the first stale slice. */
-	void RebuildBucket(GrassBucket& bucket, ID3D11Device* device, ID3D11DeviceContext* ctx);
+	static std::optional<PendingCapture> CaptureMetadata(RE::BSMultiStreamInstanceTriShape* shape, uint32_t count, uint32_t stride);
 
-	/** @brief Uploads only the newly appended slices to a bucket's existing buffers. */
-	void AppendNewSlices(GrassBucket& bucket, ID3D11DeviceContext* ctx);
+	// Requires pendingMutex and EngineGroupLock while reading native group data.
+	void CaptureEngineGroup(const std::shared_ptr<GrassShapeRegistration>& registration, uint32_t engineGroup);
 
-	/** @brief Grows a bucket's buffers, preserving the first preserveInstances with a GPU copy. */
-	bool EnsureBucketCapacity(GrassBucket& b, uint32_t neededInstances, ID3D11Device* device, ID3D11DeviceContext* ctx, uint32_t preserveInstances);
+	// Requires pendingMutex while invalidating lifetimes and updating the queues.
+	void QueueEvent(PendingEvent event);
 
-	/** @brief Creates a bucket's instance and origin source buffers plus their SRVs. */
-	bool CreateBucketSourceBuffers(GrassBucket& b, uint32_t capacity, ID3D11Device* device);
+	/** @brief Packs current captures on the worker and transfers them to readyEvents. */
+	void PreparePending();
 
-	/** @brief Creates a bucket's per-frame cull scratch: compacted and extras buffers. */
-	bool CreateBucketCullScratch(GrassBucket& b, uint32_t capacity, ID3D11Device* device);
+	/** @brief Applies ready events and prunes detached chunks on the render thread. */
+	void DrainPending();
 
-	/** @brief Creates a bucket's UAV-writable indirect args buffer. */
-	bool CreateBucketArgsBuffer(GrassBucket& b, ID3D11Device* device);
+	void ApplyCapture(PendingCapture& capture, std::unordered_set<GrassBucket*>& affected, std::vector<std::unique_ptr<GrassInstanceSlice>>& retired);
 
-	/** @brief Caches per-type parameters (wave period, bound, mesh cost) from a source shape. */
-	void CacheBucketTypeParams(GrassBucket& b, RE::BSMultiStreamInstanceTriShape* shape);
+	void ApplyRemoval(const Removal& removal, std::unordered_set<GrassBucket*>& affected, std::vector<std::unique_ptr<GrassInstanceSlice>>& retired);
 
-	/** @brief Samples a grass diffuse to decide whether it uses the complex-grass layout. */
-	bool DetectComplexGrass(RE::NiSourceTexture* tex, ID3D11DeviceContext* ctx);
+	void AppendSlice(GrassBucket& bucket, GrassInstanceSlice& chunk);
 
-	/** @brief Returns the complex-grass detection compute shader, compiling it on first use. */
-	ID3D11ComputeShader* GetDetectCS();
+	/** @brief Removes detached chunk references and repairs the bucket's resident prefixes. */
+	void PruneSlices(GrassBucket& bucket);
+
+	/** @brief Removes a slice's groups from its cached run, emptying the run once none remain. */
+	static void RetireRunGroups(GrassBucket& bucket, uint32_t firstGroup, uint32_t groupCount);
+
+	void MigrateShapeSlices(GrassBucket& source, GrassBucket& destination, GrassShapeRegistration& shape);
+
+	void EraseBucket(GrassBucket& bucket);
+
+	static uint32_t ReservedInstanceCapacity(uint32_t needed);
+	static bool CanReduceInstanceCapacity(uint32_t capacity, uint32_t needed);
+
+	/** @brief Starts creating a pool buffer with room for `extra` more elements off the render thread, unless one is
+	    already pending or `maxCapacity` cannot fit them. */
+	void RequestPoolGrowth(const GrassPool& pool, std::shared_ptr<GrassPoolGrowth>& growth, uint32_t extra, uint32_t minCapacity, uint32_t maxCapacity,
+		std::unique_ptr<Buffer> (*create)(uint32_t));
+
+	/** @brief Adopts a finished pool buffer, copying every existing range to the same offset. */
+	static void AdoptPoolGrowth(GrassPool& pool, std::shared_ptr<GrassPoolGrowth>& growth, uint32_t stride, ID3D11DeviceContext* ctx);
+
+	void RetireSlices(std::vector<std::unique_ptr<GrassInstanceSlice>>& slices);
+
+	static std::unique_ptr<Buffer> CreateRawBuffer(uint64_t bytes, uint32_t bindings, uint32_t misc, const char* name);
+
+	static std::unique_ptr<Buffer> CreateInstancePoolBuffer(uint32_t capacity);
+	static std::unique_ptr<Buffer> CreateGroupPoolBuffer(uint32_t capacity);
+
+	static bool CreateCullOutput(GrassCullBuffers& buffers, uint32_t capacity);
+
+	bool EnsureArgsCapacity(uint32_t count);
+
+	/** @brief Returns the end slice index that fits the budget, and outputs the selected byte count. */
+	static uint32_t SelectUploadSlices(const GrassBucket& bucket, uint64_t& budgetBytes, uint64_t& uploadBytes);
+	/** @brief Uploads pending slices within the frame's budget through one staging map, into per-slice pool ranges. */
+	void UploadNewSlices(ID3D11DeviceContext* ctx);
+	/** @brief Maps room for `bytes` in the staging ring and outputs its offset; null when it cannot be mapped. */
+	uint8_t* MapUploadStaging(ID3D11DeviceContext* ctx, uint64_t bytes, uint64_t& offset);
+	/** @brief Queues a staging-to-pool copy, extending the previous copy when both ranges continue it. */
+	void AddUploadCopy(uint64_t stagingOffset, uint32_t poolOffset, uint32_t count);
 
 	FrameParams frameParams;
+	uint32_t argsCapacity = 0;
+	std::unordered_set<GrassBucket*> pendingUploads;
+	std::unique_ptr<BS::thread_pool<>> allocator;
 
 	std::vector<PendingCapture> pendingCaptures;
-	std::vector<RE::BSMultiStreamInstanceTriShape*> pendingRemoves;
+	std::vector<PendingEvent> readyEvents;
+	std::unordered_map<RE::BSMultiStreamInstanceTriShape*, std::shared_ptr<GrassShapeRegistration>> shapes;
+	std::vector<std::shared_ptr<GrassShapeRegistration>> activeShapes;
+
+	// Protects registrations, group lifetimes, and both event queues.
 	std::mutex pendingMutex;
+	bool preparing = false;
+	bool stopping = false;
+	bool snapshotDirty = true;
 
-	// Read by culling jobs, so this guards the pointed-to buckets' lifetime as well as the map itself.
-	std::unordered_map<RE::BSMultiStreamInstanceTriShape*, GrassBucket*> shapeBucketId;
-	mutable std::shared_mutex shapeBucketMutex;
+	std::vector<RE::NiPointer<RE::BSMultiStreamInstanceTriShape>> retiredProxies;
+	// Retain the previous snapshot across one publication for readers finishing the last frame.
+	std::unique_ptr<const CullSnapshot> cullSnapshot;
+	std::unique_ptr<const CullSnapshot> retiredSnapshot;
+	std::atomic<const CullSnapshot*> publishedSnapshot{ nullptr };
 
-	// Keyed by raw pointer with each entry holding a strong reference to the texture so it is not released while the cache is valid.
-	struct ComplexEntry
+	// Stage new slices in a dynamic ring, then copy them into the shared pool.
+	std::unique_ptr<Buffer> uploadStaging;
+	uint64_t uploadStagingOffset = 0;  // End of the bytes written since the ring was last discarded.
+
+	struct UploadBatch
 	{
-		RE::NiPointer<RE::NiSourceTexture> keepAlive;
-		ID3D11ShaderResourceView* resourceView = nullptr;
-		float normalLength = 0.0f;
-		bool complex = false;
+		GrassBucket* bucket;
+		uint32_t endSlice;
+		uint32_t instances;
 	};
-	std::unordered_map<RE::NiSourceTexture*, ComplexEntry> complexCache;
-	float cachedComplexThreshold = -1.0f;
+	std::vector<UploadBatch> uploadBatches;
 
-	ID3D11ComputeShader* detectCS = nullptr;
-	std::unique_ptr<Buffer> detectResult;
-	std::unique_ptr<Buffer> detectStaging;
+	struct UploadCopy
+	{
+		uint64_t stagingOffset;
+		uint32_t poolOffset;
+		uint32_t count;
+	};
+	std::vector<UploadCopy> uploadCopies;
+
+	GrassPool instancePool;
+	GrassPool groupPool;
+
+	std::shared_ptr<GrassPoolGrowth> instancePoolGrowth;
+	std::shared_ptr<GrassPoolGrowth> groupPoolGrowth;
+	std::unique_ptr<BS::thread_pool<>> preparation;
 };

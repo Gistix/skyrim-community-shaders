@@ -21,22 +21,24 @@ struct LinearLighting : Feature
 				T("feature.linear_lighting.key_feature_3", "Makes PBR really work") } };
 	};
 
-	virtual bool IsCore() const override { return true; };
-
 	/** @brief ENABLE_LL is a compile-time define; emit it only when the feature is enabled. */
 	virtual inline std::string_view GetShaderDefineName() override { return "ENABLE_LL"; }
 	virtual inline bool HasShaderDefine(RE::BSShader::Type) override { return IsLinearLightingActive(); }
-	/** @brief ACEScg contributes the working-gamut shader define. */
 	virtual std::vector<std::pair<std::string_view, std::string_view>> GetShaderDefineOptions() override;
 	virtual std::vector<std::pair<std::string_view, std::string_view>> GetCommonShaderDefines() override;
 
+	static constexpr float FireEffectCurveMin = 0.1f;
+	static constexpr float FireEffectCurveMax = 8.0f;
+
 	struct Settings
 	{
-		uint enableLinearLighting = true;
 		uint enableACEScg = false;
+		float gameGamma = 1.6f;
+		float diffuseGamma = 2.2f;
+		float diffuseMidReflectance = 0.2871746f;
+		float diffuseWhiteReflectance = 1.0f;
 
 		// Lighting multipliers
-		float vanillaDiffuseColorMult = 1.0f;
 		float directionalLightMult = 1.0f;
 		float pointLightMult = 1.0f;
 		float ambientMult = 1.0f;
@@ -50,12 +52,18 @@ struct LinearLighting : Feature
 		float projectedEffectMult = 1.0f;
 		float deferredEffectMult = 1.0f;
 		float otherEffectMult = 1.0f;
+
+		// Effect classes Effects 11 derives from shader flags
+		float particleEffectMult = 1.0f;
+		float lightSpriteEffectMult = 1.0f;
+		float fireEffectMult = 1.0f;
+		float fireEffectCurve = 1.0f;
 	} settings;
 
 	struct alignas(16) PerFrameData
 	{
 		uint isMainOrLoadingMenu;
-		float vanillaDiffuseColorMult;
+		float diffuseGamma;
 		float directionalLightMult;
 		float pointLightMult;
 		float ambientMult;
@@ -66,12 +74,21 @@ struct LinearLighting : Feature
 		float projectedEffectMult;
 		float deferredEffectMult;
 		float otherEffectMult;
+		float particleEffectMult;
+		float lightSpriteEffectMult;
+		float fireEffectMult;
+		float fireEffectCurve;
+		float diffuseCurve;
+		float diffuseWhiteReflectance;
+		float2 pad;
 	};
 	STATIC_ASSERT_ALIGNAS_16(PerFrameData);
 
 	/** @brief Draws the ImGui settings UI for color management and lighting multiplier configuration. */
 	virtual void DrawSettings() override;
 	virtual void PostSetupResources() override;
+	/** @brief Applies pending shader settings at the frame boundary. */
+	virtual void Reset() override;
 	virtual void ClearShaderCache() override;
 	virtual void ModifySharedLighting(SharedLighting& lighting) override;
 	virtual void Load() override;
@@ -89,13 +106,23 @@ struct LinearLighting : Feature
 	RE::NiColor SRGBToWorking(RE::NiColor color) const;
 	void SRGBToWorking(float* color) const;
 	RE::NiColor LightColorToWorking(const RE::NiLight* light, bool effect = false) const;
+	bool IsSunlightOverridden(const RE::NiLight* light) const;
+	/** @brief Whether any light currently carries a working-space sunlight override. */
+	bool HasSunlightOverride() const { return workingSunlight != nullptr; }
+	float GetSunlightScale(const RE::NiLight* light) const;
 	void SetSunlightColor(RE::NiLight* light, RE::NiColor color);
 	void ClearSunlightColor(const RE::NiLight* light);
 
 private:
+	void ApplyGameGamma();
+
+	std::string gameGammaDefine = "1.6";
+	float configuredGameGamma = 1.6f;
+	bool applyGameGamma = false;
 	const RE::NiLight* workingSunlight = nullptr;
 	RE::NiColor workingSunlightColor{};
 
 	bool configuredLinearLighting = false;
 	bool configuredACEScg = false;
+	bool resourcesReady = false;
 };

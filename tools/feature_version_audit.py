@@ -37,8 +37,8 @@ RE_VERSION = re.compile(r"(?i)version\s*=\s*([0-9]+)-([0-9]+)-([0-9]+)")
 RE_BUMP_SUGGESTION = re.compile(r"- \*\*(.+?)\.ini\*\*: bump to `([\d-]+)`.*\[link\]\([^)]+\) ?(?:\(([^)]+)\))?")
 
 # Release-stage flags (parsed from the feature .ini [Info] section). Alpha wins over Beta.
-RE_STAGE_ALPHA = re.compile(r"(?im)^[ \t]*alpha[ \t]*=[ \t]*(\w+)")
-RE_STAGE_BETA = re.compile(r"(?im)^[ \t]*beta[ \t]*=[ \t]*(\w+)")
+RE_STAGE_ALPHA = re.compile(r"(?m)^[ \t]*[Aa]lpha[ \t]*=[ \t]*([A-Za-z0-9]+)")
+RE_STAGE_BETA = re.compile(r"(?m)^[ \t]*[Bb]eta[ \t]*=[ \t]*([A-Za-z0-9]+)")
 STAGE_TRUTHY = {"true", "1", "yes", "on"}
 STAGE_RELEASE = "release"
 STAGE_BETA = "beta"
@@ -186,7 +186,7 @@ def get_feature_ini_metadata(feature_dir_or_ini_path):
         return {}
     parser = configparser.ConfigParser()
     try:
-        parser.read(ini_path, encoding='utf-8')
+        parser.read(ini_path, encoding='utf-8-sig')
     except Exception:
         return {}
 
@@ -220,9 +220,6 @@ def get_feature_ini_metadata(feature_dir_or_ini_path):
             'description': section_items.get('nexusdescription') or section_items.get('nexus_description') or section_items.get('description'),
             'artifact_pattern': section_items.get('nexusartifactpattern') or section_items.get('nexus_artifact_pattern') or section_items.get('artifact_pattern'),
             'short_name': section_items.get('shortname') or section_items.get('short_name') or section_items.get('nexusshortname') or section_items.get('nexus_short_name'),
-            # Manual override for mods whose Nexus page has more than one MAIN-category
-            # file, where auto-resolution by "most recently uploaded" is ambiguous.
-            'file_id': section_items.get('nexusfileid') or section_items.get('nexus_file_id'),
         }
         metadata.update({k: v for k, v in section_metadata.items() if v is not None and v != ""})
         key_features = section_items.get('nexuskeyfeatures') or section_items.get('nexus_key_features') or section_items.get('key_features') or section_items.get('keyfeatures')
@@ -1099,8 +1096,6 @@ def build_nexus_upload_matrix(feature_metadata, core_mod_id, core_filename, core
         }
         if mod_version:
             row['mod_version'] = mod_version
-        if ini_metadata.get('file_id'):
-            row['file_id'] = ini_metadata['file_id']
         if base_ref:
             feature_dir = find_feature_dir(name) or FEATURES_DIR / name
             changelog = get_feature_changelog(feature_dir, info, base_ref)

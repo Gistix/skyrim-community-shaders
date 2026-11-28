@@ -107,7 +107,8 @@ public:
 	void SetupSkyHemisphere();
 	void SetupWaterFlowMap();
 	void SetupSharedTextures();
-	void SetSkinDetailNormal(ID3D11Resource* a_resource);
+	/** @brief Binds the skin detail normal for CERT; false while ray tracing is not initialized. */
+	bool SetSkinDetailNormal(ID3D11Resource* a_resource);
 	void SkyCubeToHemi() const;
 	void CopyWaterFlowMap() const;
 	void CompileShaders();

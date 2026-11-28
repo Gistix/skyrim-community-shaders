@@ -1,307 +1,403 @@
-#include "Common/FrameBuffer.hlsli"
-#include "Common/Math.hlsli"
+#include "Common/GrassInstance.hlsli"
 #include "Common/Random.hlsli"
 
 cbuffer CullParams : register(b0)
 {
-    float4 FrustumPlanes[6];
+	float4 FrustumPlanes[6];
 
-    float MinPixelSize;
-    float FullDetailPixelSize;
-    float LODMinKeep;
-    float LODFadeBand;
+	// Retain the main projection when shadow passes replace PerFrame.
+	float4 CameraViewProj[4];
+	float4 CameraPos;
 
-    float MeshCostBias;
-    float ProjScale;
-    float MaxDistSq;
-    float EdgeFadeStart;
+	float MinPixelSize;
+	float FullDetailPixelSize;
+	float LODMinKeep;
+	float LODFadeBand;
 
-    float AlphaParam1;
-    float AlphaParam2;
-    float FadeNow;
-    float FadeInTimeRcp;
+	float MeshCostBias;
+	float ProjScale;
+	float MaxDistSq;
+	float EdgeFadeStart;
 
-    float InvisibleFadeCull;
-    float SimpleShadingPixelSize;
-    float CollisionDistSq;
-    float MidLODPixelSize;
+	float AlphaParam1;
+	float AlphaParam2;
+	float FadeNow;
+	float FadeInTimeRcp;
 
-    float MeshLODBandPx;
-    float HiZEnabled;
-    float2 HiZSize;
+	float InvisibleFadeCull;
+	float SimpleShadingPixelSize;
+	float CollisionDistSq;
+	float MidLODPixelSize;
 
-    float HiZTexelPixels;
-    float HiZMipCount;
-    float OcclusionBias;
-    float CostBiasStartDist;
+	float MeshLODBandPx;
+	float HiZEnabled;
+	float2 HiZSize;
 
-    float FarLODPixelSize;
-    float3 _pad0;
+	float ProjectionWLength;
+	float HiZMipCount;
+	// Separation behind an occluder as a fraction of its view depth.
+	float OcclusionDepthBias;
+	float CostBiasStartDist;
+
+	float FarLODPixelSize;
+	// Precomputed sqrt(MaxDistSq) for edge fading.
+	float MaxDist;
+	// Values below 1 shrink the occlusion sphere for more aggressive culling.
+	float OcclusionTightness;
+	// Perspective depth is NDCDepthAtInfinity + NDCDepthNumerator / w.
+	float NDCDepthAtInfinity;
+
+	float NDCDepthNumerator;
+	float3 _pad0;
 };
 
-cbuffer CullBucket : register(b1)
+// CullBucketCB fields followed by the dispatch range.
+struct CullBucket
 {
-    uint InstanceCount;
-    float WavePeriod;
-    float TimeBase;
-    float PrevTimeBase;
-    float3 BoundCenter;
-    float ModelRadius;
-    float DistScale;
-    float MinPixelScale;
-    float IsComplex;
-    float MidLODEnabled;
-    // The dispatch covers the instances referenced by this slice range.
-    uint SliceTableOffset;
-    uint SliceCount;
-    float FarLODEnabled;
-    float _pad2;
+	uint GroupCount;
+	uint SliceTableOffset;
+	uint SliceCount;
+	uint GroupBase;
+	uint TierStride;
+	uint OutputOffset;
+	uint ArgsOffset;
+	float OcclusionRadius;
+	float BoundExtent;
+	float ModelRadius;
+	float DistScale;
+	float MinPixelScale;
+	float MidLODEnabled;
+	float FarLODEnabled;
+	float ComplexThreshold;
+	float MidLODMeshCost;
+	float WavePeriod;
+	float TimeBase;
+	float PrevTimeBase;
+	float FarLODMeshCost;
+	float3 CanopyHeights;
+	// Lowest alpha threshold among depth-writing draws.
+	float AlphaTestRef;
+	uint2 _entryPad0;
+	// Buckets are sorted by DispatchStart for lookup.
+	uint DispatchStart;
+	uint _entryPad1;
 };
+StructuredBuffer<CullBucket> Buckets : register(t4);
+
+cbuffer DispatchParams : register(b1)
+{
+	uint BucketCount;
+	uint DispatchGroupCount;
+	uint DispatchRowWidth;
+	uint _dispatchPad;
+};
+
+// All threads in a group share one bucket.
+static CullBucket Bucket;
 
 ByteAddressBuffer Instances : register(t0);
-StructuredBuffer<float4> Origins : register(t1);
-// Scene-depth max pyramid; see GrassHiZCS.hlsl.
+StructuredBuffer<GrassInstance::CullGroup> Groups : register(t1);
 Texture2D<float> HiZ : register(t2);
-// .x is the first source instance; .y is the compacted start index.
+// x and y are the run's first source and dispatch group indices.
 StructuredBuffer<uint2> SliceTable : register(t3);
 
+// RunGrass resolves each output record against its source instance and group.
 RWByteAddressBuffer Compacted : register(u0);
-RWStructuredBuffer<float4> Extras : register(u1);
-RWByteAddressBuffer Counter : register(u2);
+// Each tier's DrawIndexedInstanced arguments store the instance count at byte offset 4.
+RWByteAddressBuffer Args : register(u1);
 
-RWByteAddressBuffer MidLODCompacted : register(u3);
-RWStructuredBuffer<float4> MidLODExtras : register(u4);
+static const uint TierCount = 3;
+static const uint ArgsStride = 20;
+static const uint TierCulled = TierCount;
 
-RWByteAddressBuffer FarLODCompacted : register(u5);
-RWStructuredBuffer<float4> FarLODExtras : register(u6);
-// Both LOD counts share one UAV so the shader stays within D3D11's eight-UAV limit.
-RWByteAddressBuffer LODCounters : register(u7);
+// Reserve output once per occupied tier to reduce global atomics.
+groupshared uint GroupTierCount[TierCount];
+groupshared uint GroupTierBase[TierCount];
 
-static const uint MiddleLODCountOffset = 0;
-static const uint FarLODCountOffset = 4;
-
-// Convert hashed bits to a uniform value in [0, 1).
 float RandFloat(uint bits)
 {
-    const uint mantissaMask = 0x007FFFFFu;
-    const uint one = 0x3F800000u;
+	const uint mantissaMask = 0x007FFFFFu;
+	const uint one = 0x3F800000u;
 
-    bits &= mantissaMask;
-    bits |= one;
-    
-    return asfloat(bits) - 1.0;
+	bits &= mantissaMask;
+	bits |= one;
+
+	return asfloat(bits) - 1.0;
 }
 
-// Precompute the per-instance wind term used by the vertex shader.
-float WindScalar(float basis, float timer)
+float4 ProjectDirection(float3 v)
 {
-    const float a = 0.4 * (basis + timer);
-    float sa, ca;
-    sincos(a, sa, ca);
-    const float t3 = 0.2 * cos(Math::PI * ca);
-    const float t1 = sin(Math::PI * sa);
-    const float t2 = sin(Math::TAU * sa);
-    return (t1 + t2) * 0.3 + t3;
+	return float4(dot(CameraViewProj[0].xyz, v), dot(CameraViewProj[1].xyz, v), dot(CameraViewProj[2].xyz, v), dot(CameraViewProj[3].xyz, v));
 }
 
-[numthreads(64, 1, 1)] void main(uint3 tid : SV_DispatchThreadID)
+// Invalid clip W must not occlude grass.
+float HiZViewDepth(float ndcDepth)
 {
-    const uint compactIdx = tid.x;
-    if (compactIdx >= InstanceCount || SliceCount == 0)
-        return;
+	const float w = NDCDepthNumerator / (ndcDepth - NDCDepthAtInfinity);
+	return w > 0.0 ? w : 3.402823466e+38;
+}
 
-    // Find the source slice containing this compacted index.
-    uint lo = 0;
-    uint hi = SliceCount - 1;
-    [loop] while (lo < hi)
-    {
-        const uint mid = (lo + hi + 1) >> 1;
-        if (SliceTable[SliceTableOffset + mid].y <= compactIdx)
-            lo = mid;
-        else
-            hi = mid - 1;
-    }
-    const uint2 slice = SliceTable[SliceTableOffset + lo];
+bool OccludedSphere(float3 centerDV, float radius)
+{
+	const float4 clipC = ProjectDirection(centerDV) + float4(CameraViewProj[0].w, CameraViewProj[1].w, CameraViewProj[2].w, CameraViewProj[3].w);
+	const float minW = clipC.w - radius * ProjectionWLength;
 
-    // Use the source index to keep dither decisions stable across slice changes.
-    const uint idx = slice.x + (compactIdx - slice.y);
+	// Keep camera-plane intersections visible. [branch] causes fxc X4000 here.
+	if (minW <= 1e-4)
+		return false;
 
-    // Generate independent density and LOD dither values with one hash.
-    const uint2 rand = Random::pcg2d(uint2(idx, 0u));
+	const float3 ndc = clipC.xyz / clipC.w;
+	// Bound projected extents using the projection gradient and nearest positive W.
+	const float gradientX = length(CameraViewProj[0].xyz - ndc.x * CameraViewProj[3].xyz);
+	const float gradientY = length(CameraViewProj[1].xyz - ndc.y * CameraViewProj[3].xyz);
+	const float gradientZ = length(CameraViewProj[2].xyz - ndc.z * CameraViewProj[3].xyz);
 
-    const uint base = idx * 32;
-    const uint4 raw0 = Instances.Load4(base);
-    const uint4 raw1 = Instances.Load4(base + 16);
+	const float3 extent = (radius / minW) * float3(gradientX, gradientY, gradientZ);
+	const float3 ndcLo = ndc - extent - 1e-5;
+	const float3 ndcHi = ndc + extent + 1e-5;
 
-    const float2 localXY = float2(f16tof32(raw0.x & 0xFFFF), f16tof32(raw0.x >> 16));
-    const float localZ = f16tof32(raw0.y & 0xFFFF);
+	[branch] if (ndcLo.z <= 0.0) return false;
 
-    const float4 og = Origins[idx];
-    const float3 world = float3(localXY, localZ) + og.xyz;
+	const float2 tcLo = saturate(float2(ndcLo.x, -ndcHi.y) * 0.5 + 0.5) * HiZSize;
+	const float2 tcHi = saturate(float2(ndcHi.x, -ndcLo.y) * 0.5 + 0.5) * HiZSize;
 
-    const float3 dv = world - FrameBuffer::CameraPosAdjust.xyz;
-    const float distSq = dot(dv, dv);
+	// This mip covers the footprint with at most 2x2 texels.
+	const float wantLevel = ceil(log2(max(max(tcHi.x - tcLo.x, tcHi.y - tcLo.y), 1.0)));
 
-    const float dist = sqrt(distSq);
+	[branch] if (wantLevel > HiZMipCount - 1.0) return false;
 
-    // Ramp the mesh-cost bias in beyond CostBiasStartDist.
-    const float costRamp = saturate((dist - CostBiasStartDist) / max(CostBiasStartDist, 1e-4));
-    const float effCostBias = MeshCostBias * costRamp;
+	const float scale = exp2(wantLevel);
+	const int level = (int)wantLevel;
+	const int2 dimL = max(int2(ceil(HiZSize / scale)), int2(1, 1));
+	const int2 lo = clamp(int2(floor(tcLo / scale)), int2(0, 0), dimL - 1);
+	const int2 hi = clamp(int2(floor(tcHi / scale)), int2(0, 0), dimL - 1);
+	const float tileMax = max(max(HiZ.Load(int3(lo, level)), HiZ.Load(int3(hi.x, lo.y, level))),
+		max(HiZ.Load(int3(lo.x, hi.y, level)), HiZ.Load(int3(hi, level))));
 
-    const float dScale = lerp(1.0, DistScale, effCostBias);
-    const float effMaxDistSq = MaxDistSq * dScale * dScale;
-    if (distSq > effMaxDistSq)
-        return;
+	// View-space bias stays proportional to occluder depth.
+	if (minW > HiZViewDepth(tileMax) * (1.0 + OcclusionDepthBias))
+		return true;
 
-	[unroll]
-    for (uint p = 0; p < 6; ++p)
-    {
-        if (dot(FrustumPlanes[p].xyz, world) - FrustumPlanes[p].w < 0.0)
-            return;
-    }
+	// Refining by two mips covers at most 5x5 texels and requires a negative inverse-depth coefficient.
+	[branch] if (wantLevel < 2.0 || NDCDepthNumerator >= 0.0) return false;
 
-    // Conservatively approximate the vertex shader's ScaleMask-based size variation.
-    const float sizeVariance = f16tof32(raw1.z >> 16);
-    const float instanceRadius = ModelRadius * (1.0 + max(sizeVariance, 0.0));
+	// Compare in NDC to avoid a division for each texel.
+	const float ndcLimit = NDCDepthAtInfinity + NDCDepthNumerator * (1.0 + OcclusionDepthBias) / minW;
+	const int fineLevel = level - 2;
+	const float fineScale = scale * 0.25;
 
-    const float projPx = (instanceRadius / dist) * ProjScale;
-    const float pxScale = lerp(1.0, MinPixelScale, effCostBias);
-    const float effMinPx = MinPixelSize * pxScale;
-    if (projPx < effMinPx)
-        return;
+	const int2 dimF = max(int2(ceil(HiZSize / fineScale)), int2(1, 1));
+	const int2 fineLo = clamp(int2(floor(tcLo / fineScale)), int2(0, 0), dimF - 1);
+	const int2 fineHi = clamp(int2(floor(tcHi / fineScale)), int2(0, 0), dimF - 1);
 
-    if (HiZEnabled > 0.5)
-    {
-        // Transform the model-space bounding-sphere center into instance space.
-        const float3 rot0 = float3(f16tof32(raw0.z & 0xFFFF), f16tof32(raw0.z >> 16), f16tof32(raw0.w & 0xFFFF));
-        const float3 rot1 = float3(f16tof32(raw1.x & 0xFFFF), f16tof32(raw1.x >> 16), f16tof32(raw1.y & 0xFFFF));
-        const float3 rot2 = float3(f16tof32(raw1.z & 0xFFFF), f16tof32(raw0.w >> 16), f16tof32(raw1.y >> 16));
+	[loop] for (int y = fineLo.y; y <= fineHi.y; ++y)
+	{
+		[loop] for (int x = fineLo.x; x <= fineHi.x; ++x)
+		{
+			if (HiZ.Load(int3(x, y, fineLevel)) >= ndcLimit)
+				return false;
+		}
+	}
+	return true;
+}
 
-        const float3 msCentre = BoundCenter * (1.0 + max(sizeVariance, 0.0));
-        const float3 dvC = dv + float3(dot(rot0, msCentre), dot(rot1, msCentre), dot(rot2, msCentre));
+uint CullInstance(uint idx, GrassInstance::CullGroup group, out float2 wind, out float fade, out uint flags)
+{
+	wind = 0.0;
+	fade = 0.0;
+	flags = 0;
 
-        const float occRadius = instanceRadius + length(BoundCenter) * abs(sizeVariance);
-        const float distC = max(length(dvC), 1e-4);
-        const float projPxOcc = (occRadius / distC) * ProjScale;
+	float4 data1, data2, data3, data4;
+	GrassInstance::Decode(Instances.Load4(idx * GrassInstance::Stride), data1, data2, data3, data4);
 
-        const float4 clipC = mul(FrameBuffer::CameraViewProj, float4(dvC, 1.0));
-        if (clipC.w > 0.0)
-        {
-            const float2 uv = (clipC.xy / clipC.w) * float2(0.5, -0.5) + 0.5;
-            const float2 tc = uv * HiZSize;
-            // Projected radius in level-0 Hi-Z texels.
-            const float rT = projPxOcc / HiZTexelPixels;
+	const float3 world = data1.xyz + group.Origin;
 
-            // Select a mip coarse enough for the 3x3 footprint to cover the sphere.
-            const float wantLevel = ceil(log2(max(2.0 * rT, 1.0)));
+	const float3 dv = world - CameraPos.xyz;
+	const float distSq = dot(dv, dv);
+	if (distSq > MaxDistSq)
+		return TierCulled;
 
-            // Skip occlusion when no available mip can cover the sphere safely.
-            [branch] if (wantLevel <= HiZMipCount - 1.0)
-            {
-            const int level = (int)wantLevel;
-            const float scale = exp2((float)level);
-            const float2 tcL = tc / scale;
-            const float rTL = rT / scale;
-            const int2 dimL = max(int2(ceil(HiZSize / scale)), int2(1, 1));
+	// Frustum bounds include the mesh offset, scaling and deformation.
+	const float sizeVariance = data4.y;
+	const float boundsRadius = Bucket.BoundExtent * max(1.0, abs(1.0 + sizeVariance)) + 128.0;
 
-            const int2 t0 = int2(floor(tcL - rTL));
-            const int2 t1 = int2(floor(tcL + rTL));
+	[unroll] for (uint p = 0; p < 6; ++p)
+	{
+		if (dot(FrustumPlanes[p].xyz, world) - FrustumPlanes[p].w < -boundsRadius)
+			return TierCulled;
+	}
 
-            // Test the sphere's nearest point; a camera inside it yields a non-occluded depth.
-            const float3 dvNear = dvC * (max(distC - occRadius, 0.0) / distC);
-            const float4 clipN = mul(FrameBuffer::CameraViewProj, float4(dvNear, 1.0));
-            const float nearZ = clipN.z / max(clipN.w, 1e-4);
+	const float dist = sqrt(distSq);
 
-            float tileMax = 0.0;
-			[unroll] for (int y = 0; y < 3; ++y)
-            {
-				[unroll] for (int x = 0; x < 3; ++x)
-                {
-                    if (t0.x + x <= t1.x && t0.y + y <= t1.y)
-                    {
-                        const int2 t = clamp(t0 + int2(x, y), int2(0, 0), dimL - 1);
-                        tileMax = max(tileMax, HiZ.Load(int3(t, level)));
-                    }
-                }
-            }
+	// Conservatively bound the vertex shader's size variation.
+	const float instanceRadius = Bucket.ModelRadius * (1.0 + max(sizeVariance, 0.0));
 
-            // Cull only when the sphere is behind every sampled tile, allowing for depth error.
-            if (nearZ > tileMax + OcclusionBias)
-                return;
-            }
-        }
-    }
+	// Use view depth to keep projected size consistent across the image.
+	const float clipW = dot(CameraViewProj[3].xyz, dv) + CameraViewProj[3].w;
+	const float projPx = (instanceRadius * ProjectionWLength / max(clipW, 1e-4)) * ProjScale;
 
-    float lodFade = 1.0;
-    const float effFullPx = FullDetailPixelSize * pxScale;
-    if (projPx < effFullPx)
-    {
-        const float t = saturate((effFullPx - projPx) / max(effFullPx - effMinPx, 1e-4));
-        const float keep = lerp(1.0, LODMinKeep, t);
-        const float h = RandFloat(rand.x);
-        if (h > keep + LODFadeBand)
-            return;
-        lodFade = saturate((keep + LODFadeBand - h) / LODFadeBand);
-    }
+	// Seed from world position so compaction cannot change density or LOD choices.
+	const uint2 rand = Random::pcg2d(asuint(world.xy) ^ asuint(world.z));
 
-    const float maxDist = sqrt(effMaxDistSq);
-    const float edgeStart = maxDist * EdgeFadeStart;
-    const float edgeFade = saturate((maxDist - dist) / max(maxDist - edgeStart, 1e-4));
+	const float h = RandFloat(rand.y);
+	const float halfBand = MeshLODBandPx * 0.5;
+	const float bandRcp = 1.0 / max(MeshLODBandPx, 1e-4);
 
-    const float4 clip = mul(FrameBuffer::CameraViewProj, float4(dv, 1.0));
-    const float distFade = 1.0 - saturate((length(clip.xyz) - AlphaParam1) / AlphaParam2);
-    const float spawnFade = saturate((FadeNow - og.w) * FadeInTimeRcp);
-    
-    const float fade = distFade * spawnFade * lodFade * edgeFade;
-    if (fade <= InvisibleFadeCull)
-        return;
+	uint tier = 0;
+	if (Bucket.MidLODEnabled > 0.5 && h < saturate((MidLODPixelSize + halfBand - projPx) * bandRcp))
+		tier = 1;
+	if (Bucket.FarLODEnabled > 0.5 && h < saturate((FarLODPixelSize + halfBand - projPx) * bandRcp))
+		tier = 2;
 
-    const float basis = (localXY.x + localXY.y) * -0.0078125;
+	const float meshCost = tier == 1 ? Bucket.MidLODMeshCost : (tier == 2 ? Bucket.FarLODMeshCost : Bucket.MinPixelScale);
+	const float costRamp = saturate((dist - CostBiasStartDist) / max(CostBiasStartDist, 1e-4));
 
-    const float4 e0 = float4(og.xyz, IsComplex);
-    
-    const float collisionFlag = (distSq < CollisionDistSq) ? 1.0 : 0.0;
-    const float farFlag = (SimpleShadingPixelSize > 0.0 && projPx < SimpleShadingPixelSize) ? 2.0 : 0.0;
+	const float effCostBias = MeshCostBias * costRamp;
+	const float dScale = lerp(1.0, tier == 0 ? Bucket.DistScale : rcp(meshCost), effCostBias);
+	const float effMaxDistSq = MaxDistSq * dScale * dScale;
 
-    const float4 e1 = float4(WindScalar(basis, TimeBase * WavePeriod), WindScalar(basis, PrevTimeBase * WavePeriod), fade, collisionFlag + farFlag);
+	if (distSq > effMaxDistSq)
+		return TierCulled;
 
-    // Dither both LOD transitions with the same value to keep tier changes gradual and ordered.
-    const float h = RandFloat(rand.y);
-    const float halfBand = MeshLODBandPx * 0.5;
-    const float bandRcp = 1.0 / max(MeshLODBandPx, 1e-4);
+	const float pxScale = lerp(1.0, meshCost, effCostBias);
+	const float effMinPx = MinPixelSize * pxScale;
 
-    uint tier = 0;
-    if (MidLODEnabled > 0.5 && h < saturate((MidLODPixelSize + halfBand - projPx) * bandRcp))
-        tier = 1;
-    if (FarLODEnabled > 0.5 && h < saturate((FarLODPixelSize + halfBand - projPx) * bandRcp))
-        tier = 2;
+	if (projPx < effMinPx)
+		return TierCulled;
 
-    // Store the tier above the two low flag bits in e1.w.
-    const float4 e1Tier = float4(e1.xyz, e1.w + 4.0 * (float)tier);
+	float lodFade = 1.0;
+	const float effFullPx = FullDetailPixelSize * pxScale;
 
-    uint slot;
-    if (tier == 2)
-    {
-        LODCounters.InterlockedAdd(FarLODCountOffset, 1, slot);
-        FarLODCompacted.Store4(slot * 32, raw0);
-        FarLODCompacted.Store4(slot * 32 + 16, raw1);
-        FarLODExtras[slot * 2 + 0] = e0;
-        FarLODExtras[slot * 2 + 1] = e1Tier;
-    }
-    else if (tier == 1)
-    {
-        LODCounters.InterlockedAdd(MiddleLODCountOffset, 1, slot);
-        MidLODCompacted.Store4(slot * 32, raw0);
-        MidLODCompacted.Store4(slot * 32 + 16, raw1);
-        MidLODExtras[slot * 2 + 0] = e0;
-        MidLODExtras[slot * 2 + 1] = e1Tier;
-    }
-    else
-    {
-        Counter.InterlockedAdd(0, 1, slot);
-        Compacted.Store4(slot * 32, raw0);
-        Compacted.Store4(slot * 32 + 16, raw1);
-        Extras[slot * 2 + 0] = e0;
-        Extras[slot * 2 + 1] = e1;
-    }
+	if (projPx < effFullPx) {
+		const float ratio = saturate((effFullPx - projPx) / max(effFullPx - effMinPx, 1e-4));
+		const float keep = lerp(1.0, LODMinKeep, ratio);
+		const float densityRandom = RandFloat(rand.x);
+
+		// Scale the fade band with density to avoid retaining too many fading instances.
+		const float cutoff = keep * (1.0 + LODFadeBand);
+		if (densityRandom > cutoff)
+			return TierCulled;
+
+		lodFade = saturate((cutoff - densityRandom) / max(keep * LODFadeBand, 1e-4));
+	}
+
+	const float maxDist = MaxDist * abs(dScale);
+	const float edgeStart = maxDist * EdgeFadeStart;
+	const float edgeFade = saturate((maxDist - dist) / max(maxDist - edgeStart, 1e-4));
+
+	const float4 clipOffset = float4(CameraViewProj[0].w, CameraViewProj[1].w, CameraViewProj[2].w, CameraViewProj[3].w);
+	const float4 clip = ProjectDirection(dv) + clipOffset;
+	const float distFade = 1.0 - saturate((length(clip.xyz) - AlphaParam1) / AlphaParam2);
+	const float spawnFade = saturate((FadeNow - group.FadeStart) * FadeInTimeRcp);
+
+	fade = distFade * spawnFade * lodFade * edgeFade;
+	if (fade <= InvisibleFadeCull)
+		return TierCulled;
+
+	// Match the vertex shader's 9-bit fade and allow for interpolation rounding.
+	const float storedFade = round(saturate(fade) * GrassInstance::RecordFadeMask) / GrassInstance::RecordFadeMask;
+	if (storedFade < Bucket.AlphaTestRef - 1e-3)
+		return TierCulled;
+
+	// Occlusion uses the canopy sphere without frustum deformation padding.
+	[branch] if (HiZEnabled > 0.5)
+	{
+		const float canopyMid = 0.5 * (tier == 0 ? Bucket.CanopyHeights.x : (tier == 1 ? Bucket.CanopyHeights.y : Bucket.CanopyHeights.z));
+		const float3 canopyOffset = canopyMid * (1.0 + sizeVariance) * float3(data2.z, data3.z, data3.w);
+
+		const float3 occCenter = dv + canopyOffset;
+		const float occRadius = Bucket.OcclusionRadius * max(1.0, abs(1.0 + sizeVariance));
+
+		if (OccludedSphere(occCenter, occRadius * OcclusionTightness))
+			return TierCulled;
+	}
+
+	flags = tier << GrassInstance::FlagTierShift;
+	if (distSq < CollisionDistSq)
+		flags |= GrassInstance::FlagCollision;
+
+	if (SimpleShadingPixelSize > 0.0 && projPx < SimpleShadingPixelSize)
+		flags |= GrassInstance::FlagSimpleShading;
+
+	wind = float2(GrassInstance::WindScalar(data1.xy, Bucket.TimeBase * Bucket.WavePeriod), GrassInstance::WindScalar(data1.xy, Bucket.PrevTimeBase * Bucket.WavePeriod));
+
+	return tier;
+}
+
+[numthreads(64, 1, 1)] void main(uint3 groupId : SV_GroupID, uint threadIdx : SV_GroupIndex) {
+	if (threadIdx < TierCount)
+		GroupTierCount[threadIdx] = 0;
+
+	GroupMemoryBarrierWithGroupSync();
+
+	uint tier = TierCulled;
+	uint groupIndex = 0;
+	float2 wind = 0.0;
+	float fade = 0.0;
+	uint flags = 0;
+
+	GrassInstance::CullGroup group = (GrassInstance::CullGroup)0;
+	const uint dispatchIdx = groupId.y * DispatchRowWidth + groupId.x;
+	bool activeGroup = dispatchIdx < DispatchGroupCount;
+	uint groupIdx = 0;
+
+	if (activeGroup) {
+		uint first = 0;
+		uint last = BucketCount - 1;
+		[loop] while (first < last)
+		{
+			const uint mid = (first + last + 1) >> 1;
+			if (Buckets[mid].DispatchStart <= dispatchIdx)
+				first = mid;
+			else
+				last = mid - 1;
+		}
+
+		Bucket = Buckets[first];
+		groupIdx = dispatchIdx - Bucket.DispatchStart;
+		activeGroup = groupIdx < Bucket.GroupCount;
+	}
+
+	if (activeGroup) {
+		uint lo = 0;
+		uint hi = Bucket.SliceCount - 1;
+		[loop] while (lo < hi)
+		{
+			const uint mid = (lo + hi + 1) >> 1;
+			if (SliceTable[Bucket.SliceTableOffset + mid].y <= groupIdx)
+				lo = mid;
+			else
+				hi = mid - 1;
+		}
+
+		const uint2 run = SliceTable[Bucket.SliceTableOffset + lo];
+		groupIndex = run.x + (groupIdx - run.y);
+		group = Groups[Bucket.GroupBase + groupIndex];
+	}
+
+	if (activeGroup && threadIdx < group.Count)
+		tier = CullInstance(group.SourceStart + threadIdx, group, wind, fade, flags);
+
+	uint localSlot = 0;
+	if (tier != TierCulled)
+		InterlockedAdd(GroupTierCount[tier], 1, localSlot);
+
+	GroupMemoryBarrierWithGroupSync();
+
+	if (threadIdx < TierCount && GroupTierCount[threadIdx] != 0) {
+		uint base;
+		Args.InterlockedAdd(Bucket.ArgsOffset + threadIdx * ArgsStride + 4, GroupTierCount[threadIdx], base);
+		GroupTierBase[threadIdx] = base;
+	}
+
+	GroupMemoryBarrierWithGroupSync();
+
+	if (tier == TierCulled)
+		return;
+
+	const uint slot = Bucket.OutputOffset + tier * Bucket.TierStride + GroupTierBase[tier] + localSlot;
+	// Instance indices are absolute, while group indices are relative to the bucket.
+	const uint sourceIndex = group.SourceStart + threadIdx;
+	const uint4 record = uint4(sourceIndex, GrassInstance::PackRecord(groupIndex, fade, flags), asuint(wind));
+	Compacted.Store4(slot * GrassInstance::RecordStride, record);
 }

@@ -1,3 +1,4 @@
+#include "Common/PreExposure.hlsli"
 /// Bloom/Flare/Glare/Exposure Composite pass
 /// Combines bloom, lens flare, physical glare, and auto exposure results with the main color texture.
 /// Formula: SceneColor * GlobalExposure * LocalExposure + Bloom * GlobalExposure
@@ -9,7 +10,26 @@
 
 #include "Common/Color.hlsli"
 
+#ifdef COMPOSITE_APPLY_LUT
+#	include "PostProcessing/ColorGrading/Apply.hlsli"
+#elif defined(COMPOSITE_CONVERT_OUTPUT)
+#	include "PostProcessing/ConvertColor.hlsli"
+cbuffer CopyConstants : register(b0)
+{
+	uint InputGamut;
+	uint OutputGamut;
+	float OutputGamma;
+	float OutputScale;
+};
+#endif
+
 Texture2D<float4> TexColor : register(t0);
+#ifdef HAS_PHYSICAL_LENS
+Texture2DArray<float> TexPhysicalFlare : register(t8);
+Texture2DArray<float4> TexPhysicalLens : register(t9);
+#	include "PostProcessing/PhysicalLensImaging/diffraction_composite.hlsli"
+#	include "PostProcessing/PhysicalLensImaging/mapping.hlsli"
+#endif
 
 #ifdef HAS_BLOOM
 Texture2D<float4> TexBloom : register(t1);
@@ -28,7 +48,9 @@ StructuredBuffer<float> TexAdaptation : register(t4);
 #endif
 
 #ifdef HAS_LOCAL_EXPOSURE
-Texture2D<float> TexLocalExposureBase : register(t5);
+Texture2D<float> TexLocalExposureLog : register(t5);
+Texture3D<float2> TexLuminanceGrid : register(t6);
+Texture2D<float> TexBlurredLuminance : register(t7);
 
 cbuffer LocalExposureCB : register(b2)
 {
@@ -37,11 +59,14 @@ cbuffer LocalExposureCB : register(b2)
 	float HighlightContrast : packoffset(c0.z);
 	float ShadowContrast : packoffset(c0.w);
 	float DetailStrength : packoffset(c1.x);
+	float BaseBlend : packoffset(c1.y);
 	float MiddleGreyBias : packoffset(c1.w);
 	float HighlightThreshold : packoffset(c2.x);
 	float ShadowThreshold : packoffset(c2.y);
 	float HighlightThresholdStrength : packoffset(c2.z);
 	float ShadowThresholdStrength : packoffset(c2.w);
+	uint InputWidth : packoffset(c3.x);
+	uint InputHeight : packoffset(c3.y);
 	float LogLuminanceMin : packoffset(c4.x);
 	float LogLuminanceMax : packoffset(c4.y);
 };
@@ -67,19 +92,22 @@ float RemapBaseContrast(float centeredBase)
 	return isHighlight ? remappedMagnitude : -remappedMagnitude;
 }
 
-float ComputeLocalExposure(float3 sceneColor, float baseLogLuminance, float globalExposure, float middleGreyCompensation)
+float ComputeLocalExposure(float3 sceneColor, float baseLogLuminance, float globalExposure, float exposedMiddleGrey)
 {
-	float sceneLuminance = Color::RGBToLuminance(max(sceneColor, 0.0));
-	float sceneLogLuminance = clamp(log2(max(sceneLuminance, exp2(LogLuminanceMin))), LogLuminanceMin, LogLuminanceMax);
-	float logGlobalExposure = log2(max(globalExposure, 1e-5));
-	float exposedLogLuminance = sceneLogLuminance + logGlobalExposure;
+	float logGlobalExposure = log2(max(globalExposure, FLT_MIN));
 	float exposedBase = baseLogLuminance + logGlobalExposure;
-	float detail = exposedLogLuminance - exposedBase;
-	float middleGrey = log2(0.18 * middleGreyCompensation) + MiddleGreyBias;
-	float remappedBase = middleGrey + RemapBaseContrast(exposedBase - middleGrey);
-	float targetLogLuminance = remappedBase + detail * DetailStrength;
-	float logAdjustment = (targetLogLuminance - exposedLogLuminance) * Strength;
-	return exp2(clamp(logAdjustment, -8.0, 8.0));
+	float middleGrey = log2(exposedMiddleGrey) + MiddleGreyBias;
+	float centeredBase = exposedBase - middleGrey;
+	float logAdjustment = RemapBaseContrast(centeredBase) - centeredBase;
+
+	[branch] if (DetailStrength != 1.0)
+	{
+		float sceneLuminance = Color::RGBToLuminance(max(sceneColor, 0.0));
+		float sceneLogLuminance = clamp(log2(max(sceneLuminance, exp2(LogLuminanceMin))), LogLuminanceMin, LogLuminanceMax);
+		logAdjustment += (sceneLogLuminance - baseLogLuminance) * (DetailStrength - 1.0);
+	}
+
+	return exp2(clamp(logAdjustment * Strength, -8.0, 8.0));
 }
 #endif
 
@@ -93,8 +121,9 @@ cbuffer AutoExposureCB : register(b1)
 	float PurkinjeStartEV;
 	float PurkinjeMaxEV;
 	float PurkinjeStrength;
+	float ExposureTarget;
 
-	float pad[3];
+	float2 pad;
 };
 
 // ==================== Purkinje Effect ====================
@@ -163,37 +192,179 @@ float3 PurkinjeShift(float3 c, float nightAdaptation)
 }
 #endif  // HAS_EXPOSURE
 
-float4 PSComposite(FullscreenTriangleVSOutput input) : SV_Target
+// The final upsample/mix/resolve run here to avoid full-resolution intermediates.
+SamplerState LinearSampler : register(s0);
+SamplerState BloomSampler : register(s1);
+cbuffer CompositeCB : register(b3)
+{
+	float2 OutputSize;
+	float2 FlareSize;
+	float3 FlareTint;
+	float FlareIntensity;
+	float BloomRadius;
+	float BloomIntensity;
+#ifdef HAS_PHYSICAL_LENS
+	float HasPhysicalFlare;
+	float HasPhysicalLens;
+#else
+	float2 CompositePadding;
+#endif
+};
+
+#ifdef HAS_BLOOM
+float3 SampleBloom(float2 uv, float2 pixelSize)
+{
+	float3 result = 0;
+	for (int x = -1; x <= 1; ++x)
+		for (int y = -1; y <= 1; ++y)
+			result += (1 << (!x + !y)) * 0.0625 * TexBloom.SampleLevel(BloomSampler, uv + float2(x, y) * pixelSize * BloomRadius, 0).rgb;
+	return f16tof32(f32tof16(result * BloomIntensity));
+}
+#endif
+
+float3 SampleBicubicCatmullRom(Texture2D<float4> tex, SamplerState samp, float2 uv, float2 texSize)
+{
+	float2 samplePos = uv * texSize;
+	float2 tc = floor(samplePos - 0.5) + 0.5;
+	float2 f = samplePos - tc;
+	float2 f2 = f * f;
+	float2 f3 = f2 * f;
+
+	// Catmull-Rom weights
+	float2 w0 = f2 - 0.5 * (f3 + f);
+	float2 w1 = 1.5 * f3 - 2.5 * f2 + 1.0;
+	float2 w2 = -1.5 * f3 + 2.0 * f2 + 0.5 * f;
+	float2 w3 = 0.5 * (f3 - f2);
+
+	// Collapse the center weights; retain the existing five-tap approximation.
+	float2 w12 = w1 + w2;
+	float2 tc0 = (tc - 1.0) / texSize;
+	float2 tc12 = (tc + w2 / w12) / texSize;
+	float2 tc3 = (tc + 2.0) / texSize;
+
+	float3 result =
+		tex.SampleLevel(samp, float2(tc12.x, tc0.y), 0).rgb * (w12.x * w0.y) +
+		tex.SampleLevel(samp, float2(tc0.x, tc12.y), 0).rgb * (w0.x * w12.y) +
+		tex.SampleLevel(samp, float2(tc12.x, tc12.y), 0).rgb * (w12.x * w12.y) +
+		tex.SampleLevel(samp, float2(tc3.x, tc12.y), 0).rgb * (w3.x * w12.y) +
+		tex.SampleLevel(samp, float2(tc12.x, tc3.y), 0).rgb * (w12.x * w3.y);
+
+	// The 4 corner taps have very small weights, skip for performance
+	return max(result, 0.0);
+}
+
+#ifdef HAS_PHYSICAL_LENS
+#	include "PostProcessing/PhysicalLensFlare/reconstruction.hlsli"
+float3 SamplePhysicalFlare(float2 uv, float2 texSize)
+{
+	// Include the filter halo, including partial tiles at odd render sizes.
+	int2 first = clamp(int2(floor((uv * texSize - 2) / 8)), 0, int2(ceil(texSize / 8)) - 1);
+	int2 last = clamp(int2(floor((uv * texSize + 2) / 8)), 0, int2(ceil(texSize / 8)) - 1);
+	uint width = (uint(texSize.x) + 7) / 8;
+	uint occupied = TexWaveTiles[first.y * width + first.x] | TexWaveTiles[first.y * width + last.x] |
+	                TexWaveTiles[last.y * width + first.x] | TexWaveTiles[last.y * width + last.x];
+	float3 result = 0;
+	[branch] if ((occupied & (1u << 17)) != 0) result = max(SamplePhysicalMip(TexPhysicalFlare, LinearSampler, uv, texSize, 0), 0);
+	return result;
+}
+#endif
+
+#ifdef HAS_LENS_FLARE
+float3 SampleFlare(uint2 tid)
+{
+	float2 uv = (float2(tid) + 0.5) / OutputSize;
+	float3 flares = SampleBicubicCatmullRom(TexFlare, LinearSampler, uv, FlareSize);
+	float gradientT = saturate(distance(uv, 0.5) * 2.0);
+	float3 gradient = lerp(1.0, FlareTint, gradientT);
+	// Preserve the former RGBA16F mix output.
+	return f16tof32(f32tof16(flares * gradient * FlareIntensity));
+}
+#endif
+
+#ifdef HAS_LOCAL_EXPOSURE
+float ResolveBaseLuminance(uint2 tid)
+{
+	float logLuminance = TexLocalExposureLog.Load(int3(tid, 0));
+	float normalizedLog = saturate((logLuminance - LogLuminanceMin) / (LogLuminanceMax - LogLuminanceMin));
+	float2 uv = (float2(tid) + 0.5) / float2(InputWidth, InputHeight);
+
+	uint gridWidth, gridHeight, gridDepth;
+	TexLuminanceGrid.GetDimensions(gridWidth, gridHeight, gridDepth);
+	float3 gridUV;
+	gridUV.xy = (float2(tid) + 0.5) / (64 * float2(gridWidth, gridHeight));
+	gridUV.z = (normalizedLog * (gridDepth - 1) + 0.5) / gridDepth;
+
+	float2 gridMoments = TexLuminanceGrid.SampleLevel(LinearSampler, gridUV, 0);
+	float broadBase = TexBlurredLuminance.SampleLevel(LinearSampler, uv, 0);
+	float bilateralBase = broadBase;
+	if (gridMoments.y >= 0.001)
+		bilateralBase = lerp(LogLuminanceMin, LogLuminanceMax, gridMoments.x / gridMoments.y);
+
+	// Preserve the former R16F base-luminance store.
+	return f16tof32(f32tof16(lerp(bilateralBase, broadBase, BaseBlend)));
+}
+
+#endif
+
+float4 PSComposite(FullscreenTriangleVSOutput input) :
+	SV_Target
 {
 	uint2 tid = uint2(input.Position.xy);
 
+#ifdef HAS_PHYSICAL_LENS
+	float2 sceneUV = input.TexCoord;
+	float3 sceneColor;
+	[branch] if (DiffractionEnabled > 0)
+		sceneColor = SamplePhysicalLensWave(TexColor, TexPhysicalLens, LinearSampler, input.TexCoord, sceneUV);
+	else if (HasPhysicalLens > 0)
+		sceneColor = SamplePhysicalLensImage(TexColor, TexPhysicalLens, LinearSampler, input.TexCoord, sceneUV);
+	else sceneColor = TexColor[tid].rgb;
+	uint2 sceneTid = min(uint2(saturate(sceneUV) * OutputSize), uint2(OutputSize) - 1);
+#else
 	float3 sceneColor = TexColor[tid].rgb;
+	uint2 sceneTid = tid;
+#endif
+	sceneColor = PreExposure::Decode(sceneColor);
 
 	// Accumulate bloom/flare/glare contributions (separate from scene)
 	float3 bloomContrib = 0;
 
 #ifdef HAS_BLOOM
-	bloomContrib += TexBloom[tid].rgb;
+#	ifdef HAS_PHYSICAL_LENS
+	bloomContrib += SampleBloom(sceneUV, fwidth(input.TexCoord));
+#	else
+	bloomContrib += SampleBloom(input.TexCoord, fwidth(input.TexCoord));
+#	endif
 #endif
 
 #ifdef HAS_LENS_FLARE
-	bloomContrib += TexFlare[tid].rgb;
+	bloomContrib += SampleFlare(tid);
 #endif
 
 #ifdef HAS_GLARE
 	bloomContrib += TexGlare[tid].rgb;
 #endif
 
+#ifdef HAS_PHYSICAL_LENS
+	[branch] if (HasPhysicalFlare > 0)
+	{
+		uint w, h, layers;
+		TexPhysicalFlare.GetDimensions(w, h, layers);
+		bloomContrib += SamplePhysicalFlare(input.TexCoord, float2(w, h));
+	}
+#endif
+	bloomContrib = PreExposure::Decode(bloomContrib);
+
 #ifdef HAS_EXPOSURE
 	// Compute global exposure value
 	float avgLuma = TexAdaptation[0];
-	float globalExposure = 0.18 * ExposureCompensation / clamp(avgLuma, AdaptationRange.x, AdaptationRange.y);
+	float globalExposure = ExposureTarget * ExposureCompensation / clamp(avgLuma, AdaptationRange.x, AdaptationRange.y);
 
 	// Formula: SceneColor * GlobalExposure * LocalExposure + Bloom * GlobalExposure
 	// LocalExposure multiplier derived from the base luminance pass (1.0 if not enabled)
 #	ifdef HAS_LOCAL_EXPOSURE
-	float baseLogLuminance = TexLocalExposureBase[tid];
-	float localExposure = ComputeLocalExposure(sceneColor, baseLogLuminance, globalExposure, ExposureCompensation);
+	float baseLogLuminance = ResolveBaseLuminance(sceneTid);
+	float localExposure = ComputeLocalExposure(sceneColor, baseLogLuminance, globalExposure, ExposureTarget * ExposureCompensation);
 #	else
 	float localExposure = 1.0;
 #	endif
@@ -212,8 +383,8 @@ float4 PSComposite(FullscreenTriangleVSOutput input) : SV_Target
 #else
 	// No global exposure
 #	ifdef HAS_LOCAL_EXPOSURE
-	float baseLogLuminance = TexLocalExposureBase[tid];
-	float localExposure = ComputeLocalExposure(sceneColor, baseLogLuminance, ManualExposure, 1.0);
+	float baseLogLuminance = ResolveBaseLuminance(sceneTid);
+	float localExposure = ComputeLocalExposure(sceneColor, baseLogLuminance, ManualExposure, 0.18);
 	float3 result = (sceneColor * localExposure + bloomContrib) * ManualExposure;
 #	else
 	// No exposure at all: simple additive composite
@@ -221,5 +392,11 @@ float4 PSComposite(FullscreenTriangleVSOutput input) : SV_Target
 #	endif
 #endif
 
+#ifdef COMPOSITE_APPLY_LUT
+	return ApplyGradeOutput(ApplyLUT(ApplyGameCinematic(result)));
+#elif defined(COMPOSITE_CONVERT_OUTPUT)
+	return ConvertColor(float4(result, 1), InputGamut, OutputGamut, OutputGamma, OutputScale);
+#else
 	return float4(result, 1);
+#endif
 }

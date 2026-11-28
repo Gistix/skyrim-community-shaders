@@ -7,7 +7,6 @@ private:
 	static constexpr std::string_view MOD_ID = "139352";
 
 public:
-
 	virtual inline std::string GetName() override { return "Skylighting"; }
 	virtual std::string GetDisplayName() override { return T("feature.skylighting.name", "Skylighting"); }
 	virtual inline std::string GetShortName() override { return "Skylighting"; }
@@ -59,7 +58,8 @@ public:
 	struct SkylightingCB
 	{
 		REX::W32::XMFLOAT4X4 OcclusionViewProj;
-		float4 OcclusionDir;
+		REX::W32::XMFLOAT4X4 ZenithViewProj;
+		float4 OcclusionSHBasis4Pi;  // SH basis of the occlusion direction, times 4 pi; evaluated once per capture
 
 		float3 PosOffset;  // cell origin in camera model space
 		uint _pad0;
@@ -67,9 +67,13 @@ public:
 		uint _pad1;
 		int ValidMargin[4];
 
+		float3 ZenithOffset;  // eye movement since the zenith capture
+		uint ZenithValid;
+
 		float MinDiffuseVisibility;
 		float MinSpecularVisibility;
-		uint _pad2[2];
+		uint AccumulateOcclusion;  // 0 on zenith frames, whose capture is not a sky visibility sample
+		uint _pad2;
 	};
 	static_assert(sizeof(SkylightingCB) % 16 == 0);
 
@@ -83,8 +87,10 @@ public:
 	winrt::com_ptr<ID3D11SamplerState> comparisonSampler = nullptr;
 
 	Texture2D* texOcclusion = nullptr;
+	Texture2D* texZenithOcclusion = nullptr;
 	Texture3D* texProbeArray = nullptr;
 	Texture3D* texAccumFramesArray = nullptr;
+	Texture3D* texProbeCoverage = nullptr;
 	Texture3D* texShadowBitmask = nullptr;
 	Texture3D* texShadowVisibility = nullptr;
 
@@ -95,13 +101,29 @@ public:
 	// misc parameters
 	uint probeArrayDims[3] = { 256, 256, 128 };
 	float occlusionDistance = 10000.f;
+	// Slack below the probe grid for eye movement between the grid update and the occlusion render.
+	static constexpr float OCCLUSION_BELOW_GRID_MARGIN = 512.f;
+	// Every Nth occlusion capture looks straight down instead; coprime with the 4 frustum quadrants so none is starved.
+	static constexpr uint ZENITH_INTERVAL = 7;
+	static constexpr float ZENITH_OCCLUSION_EXTENT = 4096.f;
+	// Matches Skylighting::COVERAGE_UNKNOWN in Skylighting.hlsli.
+	static constexpr uint COVERAGE_UNKNOWN = 2;
 
 	// cached variables
 	bool queuedResetSkylighting = true;
 	bool inOcclusion = false;
+	// World height of the probe grid's bottom layer, from the snapped grid origin.
+	float probeGridBottomZ = -FLT_MAX;
 	REX::W32::XMFLOAT4X4 OcclusionTransform;
-	float4 OcclusionDir;
+	float4 OcclusionSHBasis4Pi;
 	uint frameCount = 0;
+	// Top-down occluder depth for telling which probes share a receiver's side of a roof.
+	REX::W32::XMFLOAT4X4 ZenithTransform;
+	float3 zenithEyePos;
+	bool zenithValid = false;
+	bool zenithFrame = false;
+	// The capture is relative to the main camera, whose eye is only current in the next in-world buffer update.
+	bool zenithEyePending = false;
 
 	/** @brief Clears the accumulation frames array to force a full rebuild of skylighting probes. */
 	void ResetSkylighting();
@@ -130,6 +152,20 @@ public:
 	struct SetViewFrustum
 	{
 		static void thunk(RE::NiCamera* a_camera, RE::NiFrustum* a_frustum);
+		static inline REL::Relocation<decltype(thunk)> func;
+	};
+
+	/** @brief Returns no alpha group once the engine's fixed alpha group pool is full, instead of overrunning it. */
+	struct BSShaderAccumulator_StartGroupingAlphas
+	{
+		static constexpr std::uint32_t VANILLA_POOL_SIZE = 512;
+		static constexpr std::uint32_t POOL_SIZE = VANILLA_POOL_SIZE * 2;
+		static inline std::uint32_t poolCapacity = VANILLA_POOL_SIZE;
+
+		/** @brief Repoints the engine's alpha group pool to a POOL_SIZE buffer, keeping the vanilla pool if its references are not all found. */
+		static void GrowPool();
+
+		static RE::BSBatchRenderer::GeometryGroup* thunk(RE::BSShaderAccumulator* accumulator, RE::NiBound* bound);
 		static inline REL::Relocation<decltype(thunk)> func;
 	};
 

@@ -3,12 +3,13 @@ Texture2D SourceTexture : register(t0);
 cbuffer DitherParams : register(b0)
 {
 	uint FrameCount;
+	float DitherAmplitude;
 };
 
 struct PS_INPUT
 {
-	float4 pos : SV_POSITION;
-	float2 txcoord0 : TEXCOORD0;
+	float4 pos: SV_POSITION;
+	float2 txcoord0: TEXCOORD0;
 };
 
 uint3 pcg3d(uint3 v)
@@ -33,7 +34,12 @@ float3 TriDither(float2 screenPos, uint frameCount)
 
 float4 main(PS_INPUT input) : SV_TARGET
 {
+#if defined(BROADCAST_FIRST_TEXEL)
+	// Engine luminance targets hold the adapted luminance in .x and its tonemap reference in .y
+	return SourceTexture.Load(int3(0, 0, 0)).xxxx;
+#else
 	float3 color = SourceTexture.Load(int3(input.pos.xy, 0)).rgb;
-	color += TriDither(input.pos.xy, FrameCount) / 255.0;
+	color += TriDither(input.pos.xy, FrameCount) * DitherAmplitude;
 	return float4(color, 1.0);
+#endif
 }

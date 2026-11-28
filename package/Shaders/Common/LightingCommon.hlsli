@@ -1,6 +1,14 @@
 #ifndef LIGHTING_COMMON_HLSLI
 #define LIGHTING_COMMON_HLSLI
 
+#if defined(SKIN) && defined(CS_SKIN) && !defined(TRUE_PBR)
+#	define CS_SKIN_SHADING
+#endif
+
+#if defined(HAIR) && defined(CS_HAIR) && !defined(TRUE_PBR)
+#	define CS_HAIR_SHADING
+#endif
+
 struct DirectContext
 {
 	float3 worldNormal;
@@ -11,13 +19,15 @@ struct DirectContext
 	float3 lightColor;
 	float detailedShadow;
 	float softShadow;
+	float2 lightDisk;
 #if defined(TRUE_PBR)
+	float backTransmissionVisibility;
 	float3 coatWorldNormal;
 	float3 coatViewDir;
 	float3 coatLightDir;
 	float3 coatHalfVector;
 	float3 coatLightColor;
-#elif defined(HAIR) && defined(CS_HAIR)
+#elif defined(CS_HAIR_SHADING)
 	float hairShadow;
 #endif
 };
@@ -43,9 +53,14 @@ struct IndirectLobeWeights
 {
 	float3 diffuse;
 	float3 specular;
+#if defined(TRUE_PBR)
+	float3 frontTransmission;
+	float3 backTransmission;
+#endif
 };
 
 #if defined(TRUE_PBR)
+#	include "Common/PBRMath.hlsli"
 #	if defined(GLINT)
 #		include "Common/Glints/Glints2023.hlsli"
 #	else
@@ -59,25 +74,25 @@ namespace Glints
 struct MaterialProperties
 {
 	float3 BaseColor;
+#if defined(TRUE_PBR) || defined(CS_SKIN_SHADING)
+	float3 DirectSpecularEnergyCompensation;
+#endif
 #if !defined(TRUE_PBR)
 	float Shininess;
 	float Glossiness;
 	float3 SpecularColor;
-#	if (defined(RIM_LIGHTING) || defined(SOFT_LIGHTING))
 	float3 rimSoftLightColor;
-#	endif
-#	if defined(BACK_LIGHTING)
 	float3 backLightColor;
-#	endif
 	float Roughness;
 	float3 F0;
-#	if defined(CS_SKIN) && defined(SKIN)
+	// The PBR evaluators read AO, so every layout has it; Lighting.hlsl defaults it to 1.
+	float AO;
+#	if defined(CS_SKIN_SHADING)
 	float RoughnessSecondary;
 	float SecondarySpecIntensity;
 	float Curvature;
 	float Thickness;
 	float3 SubsurfaceColor;
-	float AO;
 	float FuzzRoughness;
 	float3 FuzzColor;
 	float FuzzWeight;
@@ -89,18 +104,22 @@ struct MaterialProperties
 	float3 F0;
 	float3 SubsurfaceColor;
 	float Thickness;
+	float SubsurfaceBalance;
+	float ThinSurfaceSpecularWeight;
 	float3 CoatColor;
 	float CoatStrength;
 	float CoatRoughness;
 	float3 CoatF0;
 	float3 FuzzColor;
 	float FuzzWeight;
+	float FuzzRoughness;
 	float GlintScreenSpaceScale;
 	float GlintLogMicrofacetDensity;
 	float GlintMicrofacetRoughness;
 	float GlintDensityRandomization;
 	Glints::GlintCachedVars GlintCache;
 	float Noise;
+	PBR::FuzzLayer Fuzz;
 #endif
 };
 

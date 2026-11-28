@@ -31,15 +31,18 @@
 #include "Buffer.h"
 #include "PostProcessFeature.h"
 
+#include <chrono>
+
 struct PhysicalGlare : public PostProcessFeature
 {
 	bool outputReady = false;
 	virtual inline std::string GetType() const override { return "Physical Glare"; }
 	virtual inline std::string GetDisplayName() const override { return T("feature.post_processing.physical_glare.name", "Physical Glare"); }
 	virtual inline std::string GetDesc() const override { return T("feature.post_processing.physical_glare.description", "Physically based glare from aperture diffraction and ocular scattering. FFT convolution with a wavelength-dependent PSF, dual eye/lens modes, wavefront aberrations, and wide-gamut chromatic dispersion."); }
+	virtual bool IsExperimental() const override { return true; }
 	virtual bool WritesToMainTexture() const override { return false; }
 
-	TextureInfo GetGlareOutput() const { return outputReady && texOutput ? TextureInfo{ texOutput->resource.get(), texOutput->srv.get() } : TextureInfo{}; }
+	TextureInfo GetGlareOutput() const { return outputReady ? TextureInfo{ texOutput->resource.get(), texOutput->srv.get() } : TextureInfo{}; }
 
 	static constexpr uint FFT_MIN = 128;
 	static constexpr uint FFT_MAX = 1024;
@@ -47,27 +50,27 @@ struct PhysicalGlare : public PostProcessFeature
 	struct Settings
 	{
 		// --- Core ---
-		float ThresholdEV = 6.0f;  // Brightness threshold in EV100 (exp2(EV100 - 3) → linear luminance). Paper: 0.9 linear ≈ 2.85 EV100.
-		float Intensity = 0.25f;
+		float ThresholdEV = 8.0f;  // Neutral-equivalent EV100; exp2(EV100 - 3) is applied per RGB channel before exposure.
+		float Intensity = 0.1f;
 		int ApertureMode = 0;  // 0 = Lens (N-polygon), 1 = Pupil (circle)
 		int ApertureBlades = 6;
 		float ApertureRotation = 0.f;
 		float ScatterStrength = 1.f;
 		float AdaptSpeed = 3.f;
-		int FFTResolution = 512;
-		float FresnelExponent = 30.f;
+		int FFTResolution = 1024;
+		float FresnelExponent = 0.f;
 		float ChromaticSpread = 1.f;
 		float FStop = 2.8f;               // F-number (e.g. F2.8). ApertureSize = 1.0 / FStop.
 		float SphericalAberration = 0.f;  // Seidel r^4 wavefront error from lens curvature
 		float KernelScale = 1.0f;         // Scale of the convolution kernel (0.01-1.0). Smaller = more concentrated glare.
 
 		// --- PSF shaping ---
-		float PSFSharpness = 0.45f;    // pow() exponent (paper Table 3.9: 0.45). Higher = concentrated.
+		float PSFSharpness = 0.49f;    // pow() exponent (paper Table 3.9: 0.45). Higher = concentrated.
 		float PSFNoiseFloor = 0.001f;  // noise floor (paper: 0.001). Higher = cleaner wings.
-		float PaddingRatio = 0.1f;     // Zero-padding per side. 0.25=paper(50% effective), 0.1=80%, 0=100%.
+		float PaddingRatio = 0.25f;    // Zero-padding per side. 0.25=paper(50% effective), 0.1=80%, 0=100%.
 
 		// --- Eye mode ---
-		bool EnableEyelashes = false;
+		bool EnableEyelashes = true;
 		int EyelashCount = 40;
 		float EyelashLength = 0.4f;
 		float EyelashCurvature = 0.3f;
@@ -75,7 +78,7 @@ struct PhysicalGlare : public PostProcessFeature
 		float ParticleSize = 1.5f;
 		int GratingCount = 200;
 		float GratingStrength = 0.5f;
-		float TearFilmStrength = 0.f;
+		float TearFilmStrength = 0.78f;
 		float TearFilmSpeed = 2.f;
 		int TearFilmComplexity = 8;
 		int SutureBranches = 3;
@@ -86,14 +89,14 @@ struct PhysicalGlare : public PostProcessFeature
 		float StarburstIrregularity = 0.3f;
 
 		// --- Lens mode ---
-		int DustCount = 100;
-		float DustSize = 1.5f;
+		int DustCount = 295;
+		float DustSize = 2.4f;
 		int BladeRoughnessFreq = 20;
 		float BladeRoughnessAmp = 0.3f;
-		int ScratchCount = 5;
-		float ScratchOpacity = 0.3f;
-		float ScratchLength = 0.8f;
-		float ScratchWidth = 1.5f;
+		int ScratchCount = 4;
+		float ScratchOpacity = 0.31f;
+		float ScratchLength = 0.79f;
+		float ScratchWidth = 2.f;
 	} settings;
 
 	struct alignas(16) GlareCB
@@ -258,28 +261,25 @@ struct PhysicalGlare : public PostProcessFeature
 	bool apertureDirty = true;
 	float tearFilmTimeAccum = 0.f;
 
-	uint currentFFTResolution = 256;
+	uint currentFFTResolution = 0;
+	std::chrono::steady_clock::time_point nextTargetAttempt{};
 
 	virtual void SetupResources() override;
-	virtual void CreateScreenResources() override;
-	virtual void ReleaseScreenResources() override;
 	virtual void ClearShaderCache() override;
 	void CompileComputeShaders();
 	void CreateFFTTextures(uint resolution);
+	void ReleaseFFTTextures();
+	bool EnsureTargets(uint resolution);
 
 	virtual void RestoreDefaultSettings() override;
 	virtual void LoadSettings(json&) override;
 	virtual void SaveSettings(json&) override;
 
 	virtual void DrawSettings() override;
+	virtual bool HasDebugSection() const override { return true; }
+	virtual void DrawDebugSection() override;
 
 	virtual void Draw(TextureInfo&) override;
-
-	virtual inline void Reset() override
-	{
-		psfDirty = true;
-		apertureDirty = true;
-	}
 
 private:
 	void DispatchFFT(ID3D11ComputeShader* shader, Texture2D* input, Texture2D* output, uint resolution);

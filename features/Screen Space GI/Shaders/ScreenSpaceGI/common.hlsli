@@ -34,7 +34,7 @@ cbuffer SSGICB : register(b1)
 	float2 FrameDim;
 	float2 RcpFrameDim;
 
-	uint FrameIndex;
+	float pad0;
 
 	uint NumSlices;
 	uint NumSteps;
@@ -63,6 +63,11 @@ cbuffer SSGICB : register(b1)
 	float DistanceNormalisation;
 	float2 pad;
 };
+
+float ResolveAO(float x)
+{
+	return 1 - pow(max(1 - x, 1e-6), AOPower);
+}
 
 SamplerState samplerPointClamp : register(s0);
 SamplerState samplerLinearClamp : register(s1);

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Buffer.h"
 #include "Feature.h"
 #include "ShaderCache.h"
 
@@ -108,6 +107,9 @@ struct PostProcessFeature : public std::enable_shared_from_this<PostProcessFeatu
 	/// Whether this feature's enabled state is automatically managed based on other features.
 	virtual bool IsAutoEnabled() const { return false; }
 
+	/// Whether this feature is experimental and should display an Experimental badge in the menu.
+	virtual bool IsExperimental() const { return false; }
+
 	/// Called each frame for auto-enabled features to update their enabled state.
 	virtual void UpdateAutoEnabled() {}
 
@@ -115,39 +117,26 @@ struct PostProcessFeature : public std::enable_shared_from_this<PostProcessFeatu
 	/// If false, the feature performs internal work but does not replace inout_tex.
 	virtual bool WritesToMainTexture() const { return true; }
 
-	/// @brief Creates resources that persist for the feature's lifetime regardless of
-	///        whether it is drawn: constant buffers, samplers, small lookup textures and
-	///        shader compiles. Screen-sized textures belong in CreateScreenResources().
 	virtual inline void SetupResources() = 0;
-
-	/// @brief Creates resources whose size follows the game's render targets
-	///        (full/half/quarter-resolution textures, FFT scratch). Called lazily on the
-	///        render thread right before the first Draw() after they were released, so a
-	///        feature that is turned off holds no screen-sized VRAM.
-	virtual void CreateScreenResources() {}
-
-	/// @brief Releases everything CreateScreenResources() made and clears any state
-	///        that referenced it (output-ready flags, temporal history).
-	virtual void ReleaseScreenResources() {}
-
-	/// @brief Creates screen resources if they are missing and marks them used this
-	///        frame. Called by PostProcessing before every Draw().
-	void EnsureScreenResources();
-
-	/// @brief Called once per frame by PostProcessing::Reset(); releases screen
-	///        resources after they went undrawn for LazyResourceLifetime's delay.
-	void UpdateScreenResourceLifetime();
-
-	/// @brief Releases screen resources immediately (e.g. after a settings reload) so
-	///        the next Draw() recreates them with current settings.
-	void InvalidateScreenResources();
-
 	virtual void ClearShaderCache() = 0;
 	virtual void RestoreDefaultSettings() = 0;
 
 	virtual void LoadSettings(json& o_json) = 0;
 	virtual void SaveSettings(json& o_json) = 0;
+	/// Rewrites defaults that depend on the current settings; a_settings is shaped like SaveSettings output.
+	virtual void ApplyContextualDefaults(json& a_settings) const { (void)a_settings; }
 	virtual void DrawSettings() = 0;
+
+	/**
+	 * @brief A short muted note explaining that Cinematic Camera drives the greyed-out settings below it.
+	 * @param text Note to show; null uses the shared lens-and-focus wording.
+	 */
+	static void DrawCameraControlledNote(const char* text = nullptr);
+
+	/** @brief Whether this effect has debug views; the Post Processing Debug section then adds a tab for it. */
+	virtual bool HasDebugSection() const { return false; }
+	/** @brief Draws this effect's debug views (cards, buffer viewers). Called inside the Debug section's tab, so it draws no heading of its own. */
+	virtual void DrawDebugSection() {}
 
 	struct TextureInfo
 	{
@@ -155,9 +144,4 @@ struct PostProcessFeature : public std::enable_shared_from_this<PostProcessFeatu
 		ID3D11ShaderResourceView* srv = nullptr;
 	};
 	virtual void Draw(TextureInfo& inout_tex) = 0;  // read from last pass, do the thing, and replace it with output texture
-
-	virtual inline void Reset() {};
-
-private:
-	LazyResourceLifetime screenResourceLifetime;
 };

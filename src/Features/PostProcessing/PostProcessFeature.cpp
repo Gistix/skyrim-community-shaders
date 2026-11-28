@@ -1,6 +1,10 @@
 #include "PostProcessFeature.h"
 
+#include "I18n/I18n.h"
+#include "Menu.h"
+#include "Menu/Fonts.h"
 #include "ShaderCache.h"
+#include "Utils/UI.h"
 
 namespace
 {
@@ -59,29 +63,15 @@ void PostProcessFeature::CompileRasterShadersAsync(
 	}
 }
 
-void PostProcessFeature::EnsureScreenResources()
+void PostProcessFeature::DrawCameraControlledNote(const char* text)
 {
-	screenResourceLifetime.MarkUsed();
-	if (screenResourceLifetime.IsCreated())
-		return;
-
-	CreateScreenResources();
-	screenResourceLifetime.MarkCreated();
-	logger::debug("[PostProcessing] {}: created screen resources", GetType());
-}
-
-void PostProcessFeature::UpdateScreenResourceLifetime()
-{
-	if (screenResourceLifetime.ShouldRelease())
-		InvalidateScreenResources();
-}
-
-void PostProcessFeature::InvalidateScreenResources()
-{
-	if (!screenResourceLifetime.IsCreated())
-		return;
-
-	ReleaseScreenResources();
-	screenResourceLifetime.MarkReleased();
-	logger::debug("[PostProcessing] {}: released screen resources", GetType());
+	if (!text)
+		text = T("feature.post_processing.controlled_by_cinematic_camera", "Lens and focus are currently controlled by Cinematic Camera.");
+	{
+		MenuFonts::FontRoleGuard subtext(Menu::FontRole::Subtext);
+		ImGui::PushStyleColor(ImGuiCol_Text, Util::Colors::GetInfo());
+		ImGui::TextWrapped("%s", text);
+		ImGui::PopStyleColor();
+	}
+	ImGui::Spacing();
 }

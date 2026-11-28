@@ -47,7 +47,7 @@ struct MotionBlur : public PostProcessFeature
 	{
 		float VelocityScale = 300.0f;  // Will be mapped from MotionScale
 		int SampleCount = 8;           // Doubled internally before sending to shader
-		MotionScale ScalePreset = MotionScale::Medium;
+		MotionScale ScalePreset = MotionScale::VeryLong;
 	};
 	Settings settings;
 
@@ -120,7 +120,6 @@ struct MotionBlur : public PostProcessFeature
 
 	// Interface methods
 	void SetupResources() override;
-	void ReleaseScreenResources() override;
 	void ClearShaderCache() override;
 	void RestoreDefaultSettings() override;
 	void LoadSettings(json&) override;
