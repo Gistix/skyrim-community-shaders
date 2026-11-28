@@ -14,7 +14,7 @@ public:
 	virtual std::string GetName() override { return "Path Tracing"; }
 	virtual std::string GetDisplayName() override { return T("feature.path_tracing.name", "Path Tracing"); }
 	virtual std::string GetShortName() override { return "PathTracing"; }
-	virtual std::string_view GetCategory() const override { return FeatureCategories::kLighting; }
+	virtual std::string_view GetCategory() const override { return FeatureCategories::kRaytracing; }
 	virtual bool IsCore() const override { return false; }
 	virtual bool IsInMenu() const override { return true; }
 	virtual ReleaseStage GetReleaseStage() const override { return ReleaseStage::Release; }

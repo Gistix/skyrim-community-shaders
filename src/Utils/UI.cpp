@@ -2125,7 +2125,7 @@ namespace Util
 			return icons.display.texture;
 		} else if (strcmp(categoryKey, "Grass") == 0) {
 			return icons.grass.texture;
-		} else if (strcmp(categoryKey, "Lighting") == 0) {
+		} else if (strcmp(categoryKey, "Lighting") == 0 || strcmp(categoryKey, "Raytracing") == 0) {
 			return icons.lighting.texture;
 		} else if (strcmp(categoryKey, "Sky") == 0) {
 			return icons.sky.texture;

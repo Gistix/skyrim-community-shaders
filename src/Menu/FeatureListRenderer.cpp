@@ -502,6 +502,8 @@ std::string FeatureListRenderer::TranslateCategory(std::string_view category)
 		return T("feature.category.materials", "Materials");
 	if (category == "Post-Processing")
 		return T("feature.category.post_processing", "Post-Processing");
+	if (category == FeatureCategories::kRaytracing)
+		return T("feature.category.raytracing", "Raytracing");
 	if (category == FeatureCategories::kOther)
 		return T("feature.category.other", "Other");
 	if (category == FeatureCategories::kSky)

@@ -865,6 +865,7 @@
     "feature.category.materials": "Materials",
     "feature.category.other": "Other",
     "feature.category.post_processing": "Post-Processing",
+    "feature.category.raytracing": "Raytracing",
     "feature.category.sky": "Sky",
     "feature.category.utility": "Utility",
     "feature.category.water": "Water",

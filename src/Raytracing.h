@@ -29,7 +29,7 @@ public:
 	virtual std::string GetName() override { return "Raytracing"; }
 	virtual std::string GetDisplayName() override { return T("feature.raytracing.name", "Raytracing"); }
 	virtual std::string GetShortName() override { return "Raytracing"; }
-	virtual std::string_view GetCategory() const override { return FeatureCategories::kLighting; }
+	virtual std::string_view GetCategory() const override { return FeatureCategories::kRaytracing; }
 	virtual bool IsCore() const override { return true; }
 	virtual bool IsInMenu() const override { return true; }
 	virtual bool DrawFailLoadMessage() const override { return false; }

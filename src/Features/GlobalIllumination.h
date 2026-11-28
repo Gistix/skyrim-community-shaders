@@ -16,7 +16,7 @@ public:
 	virtual std::string GetName() override { return "Global Illumination"; }
 	virtual std::string GetDisplayName() override { return T("feature.global_illumination.name", "Global Illumination"); }
 	virtual std::string GetShortName() override { return "GlobalIllumination"; }
-	virtual std::string_view GetCategory() const override { return FeatureCategories::kLighting; }
+	virtual std::string_view GetCategory() const override { return FeatureCategories::kRaytracing; }
 	virtual bool IsCore() const override { return false; }
 	virtual bool IsInMenu() const override { return true; }
 	virtual std::string_view GetShaderDefineName() override { return "RTGI"; }
