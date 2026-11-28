@@ -8,6 +8,9 @@ Texture2D<float> PrevConservativeDepthTexture : register(t4);
 RWTexture3D<float4> LightScattering : register(u0);
 
 #include "Common/Random.hlsli"
+#if defined(RAYTRACING)
+#	include "Common/RaytracedVolumetrics.hlsli"
+#endif
 #include "ExponentialHeightFog/VolumetricFogCSCommon.hlsli"
 #include "IBL/IBL.hlsli"
 #if defined(TERRAIN_SHADOWS)
@@ -326,8 +329,17 @@ float4 ComputeLightScattering(uint3 coord, float3 cellOffset)
 		dot(normalize(SharedData::DirLightDirection.xyz), viewDirection),
 		SharedData::exponentialHeightFogSettings.volumetricFogScatteringDistribution);
 
-	float directionalShadow = SampleDirectionalShadow(positionWS) *
-	                          SampleDirectionalWorldShadow(positionWS);
+	float2 raytracedVisibility = 1.0;
+#if defined(RAYTRACING)
+	// Ray-traced visibility (CERT) replaces the shadow map for the sun and adds local light shadows
+	const bool hasRaytracedVisibility = RaytracedVolumetrics::IsEnabled(RaytracedVolumetrics::FlagFog) &&
+	                                    RaytracedVolumetrics::Sample(positionWS + FrameBuffer::CameraPosAdjust.xyz, LinearSampler, raytracedVisibility);
+#else
+	const bool hasRaytracedVisibility = false;
+#endif
+
+	float directionalShadow = hasRaytracedVisibility && !SharedData::InInterior ? raytracedVisibility.x : SampleDirectionalShadow(positionWS);
+	directionalShadow *= SampleDirectionalWorldShadow(positionWS);
 	float3 directionalScattering =
 		SharedData::DirLightColor.xyz *
 		SharedData::exponentialHeightFogSettings.volumetricDirectionalScatteringIntensity *
@@ -345,6 +357,8 @@ float4 ComputeLightScattering(uint3 coord, float3 cellOffset)
 		viewDepth,
 		viewDirection,
 		materialScatteringAndExtinction.rgb);
+	if (hasRaytracedVisibility)
+		localScattering *= raytracedVisibility.y;
 
 	float3 emissive = SharedData::exponentialHeightFogSettings.volumetricFogEmissive.rgb *
 	                  SharedData::exponentialHeightFogSettings.volumetricFogEmissive.a *

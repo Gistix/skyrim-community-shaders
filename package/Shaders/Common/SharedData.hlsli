@@ -348,6 +348,17 @@ namespace SharedData
         uint WaterReflection;
     };
 
+	// Ray-traced volumetric visibility volume produced by CERT (see Common/RaytracedVolumetrics.hlsli)
+	struct RaytracedVolumetricsSettings
+	{
+		float4x4 ViewProj;  // Camera-relative to CameraPosition, same convention as CERT: mul(ViewProj, float4(p, 1))
+		float4 CameraData;
+		float3 CameraPosition;
+		uint Flags;
+		float3 GridZParams;
+		float InvGridSizeZ;
+	};
+
 	cbuffer FeatureData : register(b6)
 	{
 		GrassLightingSettings grassLightingSettings;
@@ -371,6 +382,7 @@ namespace SharedData
 		SkinData skinData;
 		PostProcessingSettings postProcessingSettings;
 		GlobalIlluminationSettings globalIlluminationSettings;
+		RaytracedVolumetricsSettings raytracedVolumetricsSettings;
 	};
 
 	Texture2D<float4> DepthTexture : register(t17);

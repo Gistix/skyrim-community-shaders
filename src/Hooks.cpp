@@ -29,6 +29,8 @@
 #include "Features/Upscaling/Streamline.h"
 #include "Features/VolumetricLighting.h"
 
+#include "Raytracing.h"
+
 #include <unordered_map>
 #include <xmmintrin.h>
 
@@ -1092,6 +1094,7 @@ namespace Hooks
 							techniqueId = 0;
 							if (CurrentlyDispatchedComputeShader->name == "ISVolumetricLightingGenerateCS"sv) {
 								isShader = vl.GetOrCreateGenerateCS(CurrentlyDispatchedComputeShader);
+								globals::features::raytracing.BindVolumetricVisibility();
 							} else if (CurrentlyDispatchedComputeShader->name == "ISVolumetricLightingRaymarchCS"sv) {
 								isShader = vl.GetOrCreateRaymarchCS(CurrentlyDispatchedComputeShader);
 							}

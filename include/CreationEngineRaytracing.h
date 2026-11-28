@@ -484,6 +484,23 @@ struct CreationEngineRaytracing
 		NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(DebugSettings, Markers, Timings)
 	};
 
+	// Ray-traced visibility volume for volumetrics (fog, god rays, particles)
+	struct VolumetricSettings
+	{
+		bool Enabled = true;
+		bool SunShadows = true;
+		bool LocalLightShadows = true;
+		bool HalfRate = true;
+		bool DepthCulling = true;
+		float SunRayLength = 32768.0f;
+		float OpaqueDistance = 8192.0f;
+		float HistoryWeight = 0.9f;
+
+		bool operator==(const VolumetricSettings&) const = default;
+
+		NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(VolumetricSettings, Enabled, SunShadows, LocalLightShadows, HalfRate, DepthCulling, SunRayLength, OpaqueDistance, HistoryWeight)
+	};
+
 	struct PassTiming
 	{
 		eastl::string name;
@@ -507,6 +524,7 @@ struct CreationEngineRaytracing
 		ExperimentalSettings ExperimentalSettings;
 		ReSTIRGISettings ReSTIRGI;
 		DebugSettings DebugSettings;
+		VolumetricSettings VolumetricSettings;
 
 		bool operator==(const Settings&) const = default;
 
@@ -525,7 +543,8 @@ struct CreationEngineRaytracing
 			WaterSettings,
 			ExperimentalSettings,
 			ReSTIRGI,
-			DebugSettings)
+			DebugSettings,
+			VolumetricSettings)
 	};
 
 	struct RendererSettings
@@ -542,6 +561,20 @@ struct CreationEngineRaytracing
 	{
 		ID3D12Resource* native = nullptr;
 		ID3D11Texture2D* shared = nullptr;
+	};
+
+	// Latest ray-traced volumetric visibility volume (mirrors CERT's Types/VolumetricVisibility.h)
+	struct VolumetricVisibility
+	{
+		ID3D11Texture3D* texture = nullptr;  // R16G16_FLOAT. R: sun visibility, G: local light visibility ratio
+		float viewProj[16] = {};             // Unjittered, camera-relative view projection the volume was built with
+		float cameraData[4] = {};            // x: far, y: near, z: far - near, w: far * near
+		float cameraPosition[3] = {};        // World position the volume is relative to
+		uint32_t frameIndex = 0;
+		uint32_t gridSize[3] = {};
+		uint32_t valid = 0;
+		float gridZParams[3] = {};           // Slice = log2(viewDepth * x + y) * z
+		float pad = 0.0f;
 	};
 
 	struct CPMSettings
@@ -772,6 +805,7 @@ struct CreationEngineRaytracing
 	using GetSceneGraphCountersFn = void (*)(uint32_t& textures, uint32_t& models, uint32_t& instances);
 	using GetVRAMUsageFn = void (*)(eastl::vector<eastl::pair<eastl::string, eastl::vector<eastl::pair<eastl::string, uint64_t>>>>&);
 	using ReloadShadersFn = void (*)();
+	using GetVolumetricVisibilityFn = bool (*)(VolumetricVisibility&);
 
 	InitializeRendererFn InitializeRenderer = nullptr;
 	InitializeVulkanRendererFn InitializeVulkanRenderer = nullptr;
@@ -795,6 +829,7 @@ struct CreationEngineRaytracing
 	GetFakeDoubledVRAMUsageFn GetFakeDoubledVRAMUsage = nullptr;
 	GetVRAMUsageFn GetVRAMUsage = nullptr;
 	ReloadShadersFn ReloadShaders = nullptr;
+	GetVolumetricVisibilityFn GetVolumetricVisibility = nullptr;
 
 	CreationEngineRaytracing()
 	{
@@ -830,5 +865,6 @@ struct CreationEngineRaytracing
 		LOAD_FN(GetFakeDoubledVRAMUsage);
 		LOAD_FN(GetVRAMUsage);
 		LOAD_FN(ReloadShaders);
+		LOAD_FN(GetVolumetricVisibility);
 	}
 };

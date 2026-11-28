@@ -9,6 +9,7 @@
 #include "Features/LinearLighting.h"
 #include "Features/Skylighting.h"
 #include "Features/TerrainShadows.h"
+#include "Raytracing.h"
 #include "Globals.h"
 #include "I18n/I18n.h"
 #include "State.h"
@@ -383,6 +384,9 @@ ID3D11ComputeShader* ExponentialHeightFog::GetLightScatteringCS()
 		if (globals::features::cloudShadows.loaded) {
 			defines.emplace_back("CLOUD_SHADOWS", "");
 		}
+		if (globals::features::raytracing.loaded) {
+			defines.emplace_back("RAYTRACING", "");
+		}
 		lightScatteringCS = static_cast<ID3D11ComputeShader*>(Util::CompileShader(L"Data\\Shaders\\ExponentialHeightFog\\VolumetricFogLightScatteringCS.hlsl", defines, "cs_5_0"));
 	}
 	return lightScatteringCS;
@@ -515,6 +519,7 @@ void ExponentialHeightFog::Prepass()
 	const uint32_t groupZ = (currentGridSize.z + 3) / 4;
 
 	context->CSSetShaderResources(17, 1, &depthSrv);
+	globals::features::raytracing.BindVolumetricVisibility();
 	ID3D11ShaderResourceView* skylightingSrv = hasSkylighting ? skylighting.texProbeArray->srv.get() : nullptr;
 	ID3D11ShaderResourceView* iblSrvs[2]{
 		hasIBL ? ibl.envIBLTexture->srv.get() : nullptr,

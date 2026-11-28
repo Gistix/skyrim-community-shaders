@@ -22,6 +22,7 @@
 #include "Features/TerrainShadows.h"
 #include "Features/TerrainVariation.h"
 #include "Features/WetnessEffects.h"
+#include "Raytracing.h"
 #include "TruePBR.h"
 
 template <class... Ts>
@@ -66,5 +67,6 @@ std::pair<unsigned char*, size_t> GetFeatureBufferData(bool a_inWorld)
 		globals::features::truePBR.settings,
 		globals::features::skin.GetCommonBufferData(),
 		globals::features::postProcessing.GetCommonBufferData(),
-		globals::features::globalIllumination.GetCommonBufferData());
+		globals::features::globalIllumination.GetCommonBufferData(),
+		globals::features::raytracing.GetCommonBufferData());
 }

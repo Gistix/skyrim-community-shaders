@@ -6,6 +6,10 @@
 #include "Common/Random.hlsli"
 #include "Common/SharedData.hlsli"
 
+#if defined(RAYTRACING)
+#	include "Common/RaytracedVolumetrics.hlsli"
+#endif
+
 #if defined(TERRAIN_SHADOWS)
 #	include "TerrainShadows/TerrainShadows.hlsli"
 #endif
@@ -102,6 +106,27 @@ namespace ShadowSampling
 			return 0.0;
 
 		worldShadow *= rcpSampleCount;
+
+#if defined(RAYTRACING)
+		// Ray-traced sun visibility (CERT) along the same jittered samples, instead of the filtered shadow map
+		if (HasDirectionalShadows() && !SharedData::InInterior && RaytracedVolumetrics::IsEnabled(RaytracedVolumetrics::FlagParticles)) {
+			float raytracedShadow = 0.0;
+			float lastSample = 1.0;
+			bool valid = true;
+			for (uint j = 0; j < sampleCount && valid; j++) {
+				float t = (float(j) + noise) * rcpSampleCount;
+				float2 visibility;
+				valid = RaytracedVolumetrics::Sample(lerp(endPosition, startPosition, t) + FrameBuffer::CameraPosAdjust.xyz, visibility);
+				raytracedShadow += visibility.x;
+				lastSample = visibility.x;
+			}
+
+			if (valid) {
+				surfaceShadow *= lastSample;
+				return worldShadow * raytracedShadow * rcpSampleCount;
+			}
+		}
+#endif
 
 #if defined(VOLUMETRIC_SHADOWS)
 		if (HasDirectionalShadows()) {

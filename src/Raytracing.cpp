@@ -2,6 +2,7 @@
 
 #include "Aftermath.h"
 #include "Deferred.h"
+#include "FeatureBuffer.h"
 #include "Features/CloudShadows.h"
 #include "Features/ExponentialHeightFog.h"
 #include "Features/ExtendedMaterials.h"
@@ -19,6 +20,7 @@
 #include "Globals.h"
 #include "Menu.h"
 #include "Menu/ThemeManager.h"
+#include "ShaderCache.h"
 #include "State.h"
 #include "Utils/D3D.h"
 #include "Utils/Format.h"
@@ -38,7 +40,10 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 	PerfOverlay,
 	DisplaySceneGraphCounters,
 	CreationEngineRaytracingSettings,
-	RendererSettings)
+	RendererSettings,
+	VolumetricFog,
+	VolumetricGodRays,
+	VolumetricParticles)
 
 void Raytracing::RestoreDefaultSettings()
 {
@@ -206,11 +211,47 @@ void Raytracing::UpdateSettings()
 	creationEngineRaytracing->UpdateSettings(GetSettings());
 }
 
-void Raytracing::Execute()
+void Raytracing::EarlyExecute()
 {
-	if (!Available() || Mode() == CreationEngineRaytracing::Mode::None)
+	earlyExecuted = false;
+
+	// Path tracing casts its own primary rays and does not read the game G-buffer, so CERT can run
+	// right after the shadow maps, before volumetric lighting and the world (exponential height fog).
+	// Everything after that then samples this frame's volumetric visibility. GI needs the G-buffer
+	// and still runs from Execute.
+	if (!Available() || !IsPathTracing() || !globals::shaderCache->IsEnabled())
 		return;
 
+	// Shadow maps leave the last cascade's camera bound. Rebind the world camera (Main::Draw does the
+	// same right after, before volumetric lighting) so camera reads here see this frame's view.
+	if (auto* camera = RE::Main::WorldRootCamera())
+		globals::game::graphicsState->SetCameraData(camera, 1);
+
+	UpdateFeatureData();
+	SkyCubeToHemi();
+	creationEngineRaytracing->UpdateCamera();
+
+	ExecuteCERT();
+
+	earlyExecuted = true;
+}
+
+void Raytracing::Execute()
+{
+	if (!Available() || Mode() == CreationEngineRaytracing::Mode::None) {
+		earlyExecuted = false;
+		return;
+	}
+
+	if (!earlyExecuted)
+		ExecuteCERT();
+	earlyExecuted = false;
+
+	ExecuteComposite();
+}
+
+void Raytracing::ExecuteCERT()
+{
 	auto& isl = globals::features::inverseSquareLighting;
 	if (isl.loaded) {
 		const auto updateLights = [&](const auto& lights) {
@@ -249,6 +290,8 @@ void Raytracing::Execute()
 		creationEngineRaytracing->Execute();
 		creationEngineRaytracing->PostExecution();
 
+		FetchVolumetricVisibility();
+
 		if (settings.PerfOverlay != OverlayMode::None && creationEngineRaytracing->GetPassTimings) {
 			creationEngineRaytracing->GetPassTimings(passTimings);
 		}
@@ -257,7 +300,10 @@ void Raytracing::Execute()
 		Aftermath::WaitForCrashDump();
 		throw;
 	}
+}
 
+void Raytracing::ExecuteComposite()
+{
 	auto* renderer = globals::game::renderer;
 	auto* context = globals::d3d::context;
 
@@ -843,6 +889,7 @@ void Raytracing::DrawSettings()
 
 	if (ImGui::BeginTabBar("##RaytracingTabs", ImGuiTabBarFlags_None)) {
 		DrawGeneralSettings();
+		DrawVolumetricSettings();
 		DrawDebugSettings();
 
 		ImGui::EndTabBar();
@@ -883,6 +930,39 @@ void Raytracing::DrawGeneralSettings()
 		}
 
 		ImGui::Checkbox(T(TKEY("display_scenegraph_counters"), "Display SceneGraph Counters"), &settings.DisplaySceneGraphCounters);
+
+		ImGui::PopID();
+		ImGui::EndTabItem();
+	}
+}
+
+void Raytracing::DrawVolumetricSettings()
+{
+	if (ImGui::BeginTabItem(T(TKEY("tab_volumetric"), "Volumetric"))) {
+		ImGui::PushID("VolumetricSettings");
+
+		auto& volumetrics = settings.CreationEngineRaytracingSettings.VolumetricSettings;
+
+		ImGui::Checkbox(T(TKEY("volumetric_enabled"), "Ray Traced Volumetric Shadows"), &volumetrics.Enabled);
+		ImGui::TextDisabled("%s", T(TKEY("volumetric_backend_note"), "Requires the Vulkan (DXVK) backend."));
+
+		ImGui::BeginDisabled(!volumetrics.Enabled);
+
+		ImGui::SeparatorText(T(TKEY("volumetric_consumers"), "Apply To"));
+		ImGui::Checkbox(T(TKEY("volumetric_fog"), "Volumetric Fog"), &settings.VolumetricFog);
+		ImGui::Checkbox(T(TKEY("volumetric_god_rays"), "Volumetric Lighting (God Rays)"), &settings.VolumetricGodRays);
+		ImGui::Checkbox(T(TKEY("volumetric_particles"), "Particles and Effects"), &settings.VolumetricParticles);
+
+		ImGui::SeparatorText(T(TKEY("volumetric_tracing"), "Tracing"));
+		ImGui::Checkbox(T(TKEY("volumetric_sun_shadows"), "Sun Shadows"), &volumetrics.SunShadows);
+		ImGui::Checkbox(T(TKEY("volumetric_local_light_shadows"), "Local Light Shadows"), &volumetrics.LocalLightShadows);
+		ImGui::Checkbox(T(TKEY("volumetric_half_rate"), "Half Rate Update"), &volumetrics.HalfRate);
+		ImGui::Checkbox(T(TKEY("volumetric_depth_culling"), "Depth Culling"), &volumetrics.DepthCulling);
+		ImGui::SliderFloat(T(TKEY("volumetric_sun_ray_length"), "Sun Ray Length"), &volumetrics.SunRayLength, 1024.0f, 65536.0f, "%.0f");
+		ImGui::SliderFloat(T(TKEY("volumetric_opaque_distance"), "Opaque Distance"), &volumetrics.OpaqueDistance, 0.0f, 32768.0f, "%.0f");
+		ImGui::SliderFloat(T(TKEY("volumetric_history_weight"), "History Weight"), &volumetrics.HistoryWeight, 0.0f, 0.98f, "%.2f");
+
+		ImGui::EndDisabled();
 
 		ImGui::PopID();
 		ImGui::EndTabItem();
@@ -1285,4 +1365,99 @@ RE::BSEventNotifyControl Raytracing::BGSActorCellEventHandler::ProcessEvent(cons
 	tesWaterSystem->Enable();
 
 	return RE::BSEventNotifyControl::kContinue;
+}
+
+void Raytracing::FetchVolumetricVisibility()
+{
+	CreationEngineRaytracing::VolumetricVisibility output{};
+
+	const bool consumers = settings.VolumetricFog || settings.VolumetricGodRays || settings.VolumetricParticles;
+	const bool hasOutput = consumers && creationEngineRaytracing && creationEngineRaytracing->GetVolumetricVisibility &&
+	                       creationEngineRaytracing->GetVolumetricVisibility(output) && output.valid && output.texture;
+
+	activeVolumetricVisibility = {};
+	activeVolumetricVisibilitySRV = nullptr;
+
+	if (hasOutput) {
+		// CERT ping-pongs two volumes: keep one SRV per texture. The SRV holds a reference,
+		// so a texture CERT retires cannot be freed and its address reused while cached.
+		int index = -1;
+		for (int i = 0; i < 2; i++) {
+			if (volumetricVisibilityTextures[i] == output.texture && volumetricVisibilitySRVs[i])
+				index = i;
+		}
+
+		if (index < 0) {
+			static int nextSlot = 0;
+			index = nextSlot;
+			nextSlot ^= 1;
+
+			D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+			srvDesc.Format = DXGI_FORMAT_R16G16_FLOAT;
+			srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
+			srvDesc.Texture3D.MipLevels = 1;
+
+			volumetricVisibilitySRVs[index] = nullptr;
+			volumetricVisibilityTextures[index] = nullptr;
+
+			if (SUCCEEDED(globals::d3d::device->CreateShaderResourceView(output.texture, &srvDesc, volumetricVisibilitySRVs[index].put())))
+				volumetricVisibilityTextures[index] = output.texture;
+			else
+				logger::error("[Raytracing] Failed to create volumetric visibility SRV");
+		}
+
+		if (volumetricVisibilitySRVs[index]) {
+			activeVolumetricVisibility = output;
+			activeVolumetricVisibilitySRV = volumetricVisibilitySRVs[index].get();
+		}
+	}
+
+	BindVolumetricVisibility();
+
+	// The volume's matrices live in FeatureData (b6): refresh it now so the passes after Execute
+	// see the same frame's matrices as the texture just bound.
+	if (auto* featureDataCB = globals::state->featureDataCB) {
+		auto [data, size] = GetFeatureBufferData(true);
+		featureDataCB->Update(data, size);
+	}
+}
+
+void Raytracing::ClearVolumetricVisibility()
+{
+	if (!activeVolumetricVisibilitySRV && !activeVolumetricVisibility.valid)
+		return;
+
+	activeVolumetricVisibility = {};
+	activeVolumetricVisibilitySRV = nullptr;
+	BindVolumetricVisibility();
+}
+
+void Raytracing::BindVolumetricVisibility() const
+{
+	auto* context = globals::d3d::context;
+	ID3D11ShaderResourceView* srv = activeVolumetricVisibilitySRV;
+	context->PSSetShaderResources(kVolumetricVisibilitySlot, 1, &srv);
+	context->CSSetShaderResources(kVolumetricVisibilitySlot, 1, &srv);
+}
+
+Raytracing::VolumetricsSharedData Raytracing::GetCommonBufferData() const
+{
+	VolumetricsSharedData data{};
+
+	const auto& volume = activeVolumetricVisibility;
+	if (!activeVolumetricVisibilitySRV || !volume.valid)
+		return data;
+
+	std::memcpy(data.ViewProj, volume.viewProj, sizeof(data.ViewProj));
+	std::memcpy(data.CameraData, volume.cameraData, sizeof(data.CameraData));
+	std::memcpy(data.CameraPosition, volume.cameraPosition, sizeof(data.CameraPosition));
+	std::memcpy(data.GridZParams, volume.gridZParams, sizeof(data.GridZParams));
+	data.InvGridSizeZ = 1.0f / static_cast<float>(std::max(volume.gridSize[2], 1u));
+
+	data.Flags = VolumetricValid |
+	             (settings.VolumetricFog ? VolumetricFog : 0u) |
+	             (settings.VolumetricGodRays ? VolumetricGodRays : 0u) |
+	             (settings.VolumetricParticles ? VolumetricParticles : 0u);
+
+	return data;
 }

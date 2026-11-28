@@ -35,6 +35,14 @@ public:
 	virtual bool DrawFailLoadMessage() const override { return false; }
 	virtual ReleaseStage GetReleaseStage() const override { return ReleaseStage::Release; }
 
+	// Effect/Water: Get3DFilteredShadow, ImageSpace: volumetric lighting generate CS.
+	// Not gated on Available(): shaders compile before CERT initializes, flags in FeatureData decide at runtime.
+	virtual std::string_view GetShaderDefineName() override { return "RAYTRACING"; }
+	virtual bool HasShaderDefine(RE::BSShader::Type t) override
+	{
+		return t == RE::BSShader::Type::Effect || t == RE::BSShader::Type::Water || t == RE::BSShader::Type::ImageSpace;
+	}
+
 	virtual std::pair<std::string, std::vector<std::string>> GetFeatureSummary() override
 	{
 		return std::make_pair(
@@ -51,6 +59,7 @@ public:
 	virtual void SaveSettings(json& o_json) override;
 	virtual void DrawSettings() override;
 	void DrawGeneralSettings();
+	void DrawVolumetricSettings();
 	void DrawDebugSettings();
 	void DrawDebug() { DrawDebugSettings(); }
 	void UpdateVRAMUsage();
@@ -70,7 +79,13 @@ public:
 	void UpdateSettings();
 	CreationEngineRaytracing::Settings GetSettings() const;
 
+	/** @brief Path tracing only: runs CERT right after the shadow maps (before volumetric lighting and the world). */
+	void EarlyExecute();
+	/** @brief Runs CERT (unless EarlyExecute already did this frame), then composites its output. */
 	void Execute();
+	void ExecuteCERT();
+	void ExecuteComposite();
+	bool earlyExecuted = false;
 
 	/** @brief Composites the CERT GI result additively onto kMAIN. Runs after water. */
 	void CompositeGI();
@@ -121,8 +136,53 @@ public:
 		CreationEngineRaytracing::Settings CreationEngineRaytracingSettings;
 		CreationEngineRaytracing::RendererSettings RendererSettings;
 
+		// Consumers of CERT's ray-traced volumetric visibility volume
+		bool VolumetricFog = true;
+		bool VolumetricGodRays = true;
+		bool VolumetricParticles = true;
+
 		bool operator==(const Settings&) const = default;
 	} settings;
+
+	// Ray-traced volumetric visibility (CERT). Bound to kVolumetricVisibilitySlot for PS and CS.
+	static constexpr uint32_t kVolumetricVisibilitySlot = 99;
+
+	enum VolumetricFlags : uint32_t
+	{
+		VolumetricValid = 1 << 0,
+		VolumetricFog = 1 << 1,
+		VolumetricGodRays = 1 << 2,
+		VolumetricParticles = 1 << 3,
+	};
+
+	/** @brief FeatureData (b6) payload, see Common/RaytracedVolumetrics.hlsli. */
+	struct alignas(16) VolumetricsSharedData
+	{
+		float ViewProj[16] = {};
+		float CameraData[4] = {};
+		float CameraPosition[3] = {};
+		uint32_t Flags = 0;
+		float GridZParams[3] = {};
+		float InvGridSizeZ = 0.0f;
+	};
+	STATIC_ASSERT_ALIGNAS_16(VolumetricsSharedData);
+
+	VolumetricsSharedData GetCommonBufferData() const;
+
+	/**
+	 * @brief Activates the volume CERT just wrote. Called right after CERT's Execute, so passes later in
+	 * the frame (god rays, particles) sample this frame's volume. It stays active into the next frame,
+	 * where exponential height fog (which runs before Execute) samples it as last frame's volume.
+	 */
+	void FetchVolumetricVisibility();
+	void ClearVolumetricVisibility();
+	/** @brief Binds the active volume to kVolumetricVisibilitySlot (PS and CS). */
+	void BindVolumetricVisibility() const;
+
+	CreationEngineRaytracing::VolumetricVisibility activeVolumetricVisibility{};
+	winrt::com_ptr<ID3D11ShaderResourceView> volumetricVisibilitySRVs[2];
+	ID3D11Texture3D* volumetricVisibilityTextures[2] = { nullptr, nullptr };
+	ID3D11ShaderResourceView* activeVolumetricVisibilitySRV = nullptr;
 
 	ImVec2 Position = ImVec2(10.f, 10.f);
 	bool PositionSet = false;
@@ -191,10 +251,16 @@ public:
 			static void thunk(bool a1)
 			{
 				auto& rt = globals::features::raytracing;
+				if (rt.loaded && !(rt.Available() && rt.Mode() != CreationEngineRaytracing::Mode::None))
+					rt.ClearVolumetricVisibility();
+
 				if (rt.Available() && rt.Mode() != CreationEngineRaytracing::Mode::None) {
-					rt.UpdateFeatureData();
-					rt.SkyCubeToHemi();
-					rt.creationEngineRaytracing->UpdateCamera();
+					// Already done by EarlyExecute when path tracing
+					if (!rt.earlyExecuted) {
+						rt.UpdateFeatureData();
+						rt.SkyCubeToHemi();
+						rt.creationEngineRaytracing->UpdateCamera();
+					}
 
 					// Clear render targets 
 					if (rt.IsPathTracing()) {

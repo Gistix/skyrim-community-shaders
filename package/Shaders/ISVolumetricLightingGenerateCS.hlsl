@@ -93,6 +93,14 @@ cbuffer PerTechnique : register(b0)
 
 	float shadowContribution = noShadow;
 
+#	if defined(RAYTRACING)
+	// Ray-traced sun visibility (CERT): no cascade seams and shafts beyond the shadow distance
+	float2 raytracedVisibility;
+	if (!SharedData::InInterior && RaytracedVolumetrics::IsEnabled(RaytracedVolumetrics::FlagGodRays) &&
+		RaytracedVolumetrics::Sample(positionWS.xyz + PosAdjust, raytracedVisibility))
+		shadowContribution = raytracedVisibility.x;
+#	endif
+
 #	if defined(TERRAIN_SHADOWS) || defined(CLOUD_SHADOWS)
 	shadowContribution *= sqrt(ShadowSampling::GetWorldShadow(positionWS.xyz, PosAdjust));
 #	endif

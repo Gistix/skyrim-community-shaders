@@ -667,6 +667,11 @@ void Deferred::Hooks::Main_RenderShadowMaps::thunk()
 {
 	func();
 	globals::deferred->EarlyPrepasses();
+
+	// Before volumetric lighting, which the game renders right after this call
+	auto& rt = globals::features::raytracing;
+	if (rt.loaded)
+		rt.EarlyExecute();
 };
 
 void Deferred::Hooks::Main_RenderWorld::thunk(bool a1)
