@@ -181,9 +181,16 @@ public:
 	/** @brief Begins an available command buffer from the ring. */
 	CommandTransaction BeginFrameCommandBuffer();
 
-	/** @brief Submits a ring command buffer on DXVK's queue, optionally signaling a semaphore on GPU completion. */
+	/**
+	 * @brief Submits a ring command buffer on DXVK's queue.
+	 * @param a_signalSemaphore Optional (timeline) semaphore signaled on GPU completion.
+	 * @param a_waitSemaphore Optional (timeline) semaphore the GPU waits on before the buffer executes.
+	 *        Only this batch is gated; to order later DXVK work behind the wait, the recorded buffer
+	 *        must contain an ALL_COMMANDS barrier.
+	 */
 	bool SubmitFrameCommandBuffer(CommandTransaction& a_transaction,
-		VkSemaphore a_signalSemaphore = VK_NULL_HANDLE, uint64_t a_signalValue = 0);
+		VkSemaphore a_signalSemaphore = VK_NULL_HANDLE, uint64_t a_signalValue = 0,
+		VkSemaphore a_waitSemaphore = VK_NULL_HANDLE, uint64_t a_waitValue = 0);
 
 	/** @brief Defers image-view destruction until the current ring slot completes. */
 	void QueueViewsForDeferredDelete(const CommandTransaction& a_transaction,

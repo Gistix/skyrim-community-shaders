@@ -155,6 +155,16 @@ bool FSR4Backend::Initialize(
 void FSR4Backend::Shutdown()
 {
 	auto* interop = D3D12Interop::GetSingleton();
+
+	// Evaluate no longer blocks the CPU on FSR 4 completion, so D3D12 and the Vulkan copy-back
+	// may still be using the shared textures and the FFX context. Drain both before freeing.
+	if (initialized) {
+		if (interop && interop->IsAvailable())
+			interop->WaitForTrackedSubmissions();
+		if (auto* dxvk = DXVKInterop::GetSingleton(); dxvk && !dxvk->WaitDeviceIdle())
+			logger::warn("[FSR 4] Vulkan device idle wait failed during shutdown");
+	}
+
 	if (interop) {
 		interop->DestroySharedTexture(sharedColorIn);
 		interop->DestroySharedTexture(sharedColorOut);
@@ -287,8 +297,14 @@ bool FSR4Backend::Evaluate(
 	const uint64_t vkSignalVal = baseFence + 3;
 	const uint64_t d3dSignalVal = baseFence + 4;
 
+	bool inputSignalQueued = false;
 	if (tx) {
-		dxvk->SubmitFrameCommandBuffer(tx, interop->GetMainSharedFence().vkTimelineSemaphore, vkSignalVal);
+		inputSignalQueued = dxvk->SubmitFrameCommandBuffer(tx, interop->GetMainSharedFence().vkTimelineSemaphore, vkSignalVal);
+	}
+	if (!inputSignalQueued) {
+		// Nothing on the GPU will signal vkSignalVal; signal it from the host so the D3D12 queue
+		// wait below (and the Vulkan wait chained after it) cannot deadlock.
+		interop->VulkanSignalFence(interop->GetMainSharedFence(), vkSignalVal);
 	}
 	interop->D3D12QueueWait(interop->GetMainSharedFence(), vkSignalVal);
 
@@ -421,13 +437,31 @@ bool FSR4Backend::Evaluate(
 		interop->ExecuteCommandList(slot);
 	}
 
-	interop->D3D12QueueSignal(interop->GetMainSharedFence(), d3dSignalVal);
-	interop->VulkanWaitFence(interop->GetMainSharedFence(), d3dSignalVal);
+	auto& mainFence = interop->GetMainSharedFence();
+	interop->D3D12QueueSignal(mainFence, d3dSignalVal);
+	if (cmdList)
+		interop->TrackCommandListCompletion(slot, d3dSignalVal);
 
-	// 4. Copy high-resolution output back to game display surface with full layout barriers
+	// 4. Copy high-resolution output back to game display surface with full layout barriers.
+	//    The D3D12 -> Vulkan handoff is a GPU wait on the timeline semaphore at submit time, so
+	//    the CPU keeps running ahead instead of stalling until FSR 4 finishes.
 	auto txOut = dxvk->BeginFrameCommandBuffer();
-	if (txOut) {
+	if (!txOut) {
+		// No command buffer to carry the GPU wait: fall back to a host wait so later DXVK work
+		// cannot touch the shared surfaces while D3D12 is still using them.
+		interop->VulkanWaitFence(mainFence, d3dSignalVal);
+	} else {
 		VkCommandBuffer cb = txOut.GetCommandBuffer();
+
+		// The submit-time semaphore wait only gates this batch. A full execution/memory barrier
+		// first extends it to everything DXVK submits later on this queue (next frame's input
+		// copies into the shared textures, and any reads of the output), even if the copy below
+		// is skipped.
+		VkMemoryBarrier fullBarrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+		fullBarrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+		fullBarrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+		vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+			0, 1, &fullBarrier, 0, nullptr, 0, nullptr);
 		VkImage dstColor = VK_NULL_HANDLE;
 		VkImageLayout dstColorLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 		dxvk->GetVkImage(a_colorOut, &dstColor, &dstColorLayout);
@@ -455,7 +489,12 @@ bool FSR4Backend::Evaluate(
 			RecordImageBarrier(cb, sharedColorOut.vkImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
 				VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
 		}
-		dxvk->SubmitFrameCommandBuffer(txOut);
+		if (!dxvk->SubmitFrameCommandBuffer(txOut, VK_NULL_HANDLE, 0,
+				mainFence.vkTimelineSemaphore, d3dSignalVal)) {
+			// The submit (and its semaphore wait) did not reach the queue; keep the old
+			// host-side guarantee rather than leaving DXVK unsynchronized with D3D12.
+			interop->VulkanWaitFence(mainFence, d3dSignalVal);
+		}
 	}
 
 	return true;

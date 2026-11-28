@@ -189,11 +189,16 @@ void D3D12Interop::Shutdown()
 	if (!available)
 		return;
 
+	// Command lists are no longer drained per frame on the CPU, so make sure none are still
+	// executing before their allocators and the fence go away.
+	WaitForTrackedSubmissions();
+
 	DestroySharedFence(mainFence);
 
 	for (uint32_t i = 0; i < kMaxFramesInFlight; ++i) {
 		commandLists[i] = nullptr;
 		commandAllocators[i] = nullptr;
+		commandListFenceValues[i] = 0;
 	}
 
 	commandQueue = nullptr;
@@ -613,6 +618,10 @@ ID3D12GraphicsCommandList* D3D12Interop::BeginCommandList(uint32_t a_frameIndex)
 	auto& allocator = commandAllocators[a_frameIndex];
 	auto& cmdList = commandLists[a_frameIndex];
 
+	// Resetting an allocator whose commands are still executing is invalid; block only if the
+	// previous submission from this slot has not retired yet.
+	WaitForCommandListSlot(a_frameIndex);
+
 	allocator->Reset();
 	cmdList->Reset(allocator.get(), nullptr);
 	return cmdList.get();
@@ -633,6 +642,36 @@ bool D3D12Interop::ExecuteCommandList(uint32_t a_frameIndex)
 	ID3D12CommandList* lists[] = { cmdList.get() };
 	commandQueue->ExecuteCommandLists(1, lists);
 	return true;
+}
+
+void D3D12Interop::TrackCommandListCompletion(uint32_t a_frameIndex, uint64_t a_mainFenceValue)
+{
+	if (a_frameIndex < kMaxFramesInFlight)
+		commandListFenceValues[a_frameIndex] = a_mainFenceValue;
+}
+
+void D3D12Interop::WaitForTrackedSubmissions()
+{
+	for (uint32_t i = 0; i < kMaxFramesInFlight; ++i)
+		WaitForCommandListSlot(i);
+}
+
+void D3D12Interop::WaitForCommandListSlot(uint32_t a_frameIndex)
+{
+	if (a_frameIndex >= kMaxFramesInFlight)
+		return;
+
+	const uint64_t value = commandListFenceValues[a_frameIndex];
+	ID3D12Fence* fence = mainFence.d3dFence.get();
+	if (value == 0 || !fence || fence->GetCompletedValue() >= value)
+		return;
+
+	// A null event makes SetEventOnCompletion block until the fence reaches the value.
+	const HRESULT hr = fence->SetEventOnCompletion(value, nullptr);
+	if (FAILED(hr)) {
+		logger::error("[D3D12Interop] SetEventOnCompletion for slot {} failed ({:#x})",
+			a_frameIndex, static_cast<uint32_t>(hr));
+	}
 }
 
 void D3D12Interop::D3D12QueueWait(const SharedFence& a_fence, uint64_t a_value)

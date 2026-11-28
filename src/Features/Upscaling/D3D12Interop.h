@@ -120,6 +120,15 @@ public:
 	bool ExecuteCommandList(uint32_t a_frameIndex);
 
 	/**
+	 * @brief Records the main-fence value the D3D12 queue signals once a slot's submitted list retires.
+	 * BeginCommandList for that slot blocks on the CPU only while the value is still pending.
+	 */
+	void TrackCommandListCompletion(uint32_t a_frameIndex, uint64_t a_mainFenceValue);
+
+	/** @brief Blocks until every tracked command-list submission has retired on the GPU. */
+	void WaitForTrackedSubmissions();
+
+	/**
 	 * @brief Queues a GPU wait on the D3D12 command queue for a fence value.
 	 */
 	void D3D12QueueWait(const SharedFence& a_fence, uint64_t a_value);
@@ -163,6 +172,9 @@ private:
 
 	uint32_t FindMemoryType(uint32_t a_typeBits, VkMemoryPropertyFlags a_properties) const;
 
+	/** @brief Blocks until the last tracked submission from a slot has retired on the GPU. */
+	void WaitForCommandListSlot(uint32_t a_frameIndex);
+
 	bool available = false;
 
 	VkInstance vkInstance = VK_NULL_HANDLE;
@@ -181,6 +193,7 @@ private:
 
 	winrt::com_ptr<ID3D12CommandAllocator> commandAllocators[kMaxFramesInFlight];
 	winrt::com_ptr<ID3D12GraphicsCommandList> commandLists[kMaxFramesInFlight];
+	uint64_t commandListFenceValues[kMaxFramesInFlight]{};
 
 	SharedFence mainFence;
 	uint64_t timelineCounter = 0;
