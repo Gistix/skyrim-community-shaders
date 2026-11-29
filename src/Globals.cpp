@@ -15,6 +15,7 @@
 #include "Features/GrassLighting.h"
 #include "Features/GrassOptimizations.h"
 #include "Features/GlobalIllumination.h"
+#include "Features/RaytracedShadows.h"
 #include "Features/HDRDisplay.h"
 #include "Features/HairSpecular.h"
 #include "Features/HorizonFix.h"
@@ -119,6 +120,7 @@ namespace globals
 		Raytracing raytracing{};
 		PathTracing pathTracing{};
 		GlobalIllumination globalIllumination{};
+		RaytracedShadows raytracedShadows{};
 		SceneManager sceneManager{};
 		ProceduralAurora proceduralAurora{};
 

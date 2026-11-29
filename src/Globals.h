@@ -49,6 +49,7 @@ struct Skin;
 struct Raytracing;
 struct PathTracing;
 struct GlobalIllumination;
+struct RaytracedShadows;
 struct SceneManager;
 struct ProceduralAurora;
 
@@ -154,6 +155,7 @@ namespace globals
 		extern Raytracing raytracing;
 		extern PathTracing pathTracing;
 		extern GlobalIllumination globalIllumination;
+		extern RaytracedShadows raytracedShadows;
 		extern SceneManager sceneManager;
 		extern ProceduralAurora proceduralAurora;
 

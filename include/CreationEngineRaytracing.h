@@ -786,6 +786,8 @@ struct CreationEngineRaytracing
 	using InitializeVulkanRendererFn = bool (*)(RendererSettings*, void* instance, void* physicalDevice, void* device, void* graphicsQueue, int graphicsQueueIndex, void* transferQueue, int transferQueueIndex, void* computeQueue, int computeQueueIndex);
 	using InitializeFn = void (*)(Settings);
 	using UpdateCameraFn = void (*)();
+	using ExecuteEarlyFn = bool (*)();
+	using ExecuteShadowMaskFn = bool (*)();
 	using ExecuteFn = void (*)();
 	using PostExecutionFn = uint32_t (*)();
 	using GetResolutionFn = void (*)(uint32_t&, uint32_t&);
@@ -811,6 +813,8 @@ struct CreationEngineRaytracing
 	InitializeVulkanRendererFn InitializeVulkanRenderer = nullptr;
 	InitializeFn Initialize = nullptr;
 	UpdateCameraFn UpdateCamera = nullptr;
+	ExecuteEarlyFn ExecuteEarly = nullptr;
+	ExecuteShadowMaskFn ExecuteShadowMask = nullptr;
 	ExecuteFn Execute = nullptr;
 	PostExecutionFn PostExecution = nullptr;
 	SetResolutionFn SetResolution = nullptr;
@@ -847,6 +851,8 @@ struct CreationEngineRaytracing
 		LOAD_FN(InitializeVulkanRenderer);
 		LOAD_FN(Initialize);
 		LOAD_FN(UpdateCamera);
+		LOAD_FN(ExecuteEarly);
+		LOAD_FN(ExecuteShadowMask);
 		LOAD_FN(Execute);
 		LOAD_FN(PostExecution);
 		LOAD_FN(SetResolution);

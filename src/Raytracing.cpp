@@ -13,6 +13,7 @@
 #include "Features/LinearLighting.h"
 #include "Features/GlobalIllumination.h"
 #include "Features/PathTracing.h"
+#include "Features/RaytracedShadows.h"
 #include "Features/Skin.h"
 #include "Features/Upscaling/DXVKInterop.h"
 #include "Features/ViewAtmosphere.h"
@@ -125,6 +126,8 @@ CreationEngineRaytracing::Settings Raytracing::GetSettings() const
 		certSettings.GeneralSettings.Mode = CreationEngineRaytracing::Mode::None;
 	}
 
+	certSettings.GeneralSettings.RaytracedShadows = IsRaytracedShadows();
+
 	return certSettings;
 }
 
@@ -155,6 +158,32 @@ bool Raytracing::IsPathTracing() const
 bool Raytracing::IsGlobalIllumination() const
 {
 	return Mode() == CreationEngineRaytracing::Mode::GlobalIllumination;
+}
+
+bool Raytracing::IsRaytracedShadows() const
+{
+	return globals::features::raytracedShadows.Available() && Available(false) && !IsPathTracing();
+}
+
+void Raytracing::ProcessLLFLights() const
+{
+	auto& llf = globals::features::lightLimitFix;
+	if (!llf.loaded)
+		return;
+
+	const auto updateLights = [&](const auto& lights) {
+		for (const auto& entry : lights) {
+			auto* bsLight = entry.get();
+			if (bsLight && bsLight->light)
+				(void)llf.ProcessLight(bsLight, bsLight->light.get());
+		}
+	};
+
+	if (auto* shadowSceneNode = globals::game::smState->shadowSceneNode[0]) {
+		auto& runtimeData = shadowSceneNode->GetRuntimeData();
+		updateLights(runtimeData.activeLights);
+		updateLights(runtimeData.activeShadowLights);
+	}
 }
 
 bool Raytracing::IsPathTracingCull() const
@@ -215,12 +244,17 @@ void Raytracing::UpdateSettings()
 void Raytracing::EarlyExecute()
 {
 	earlyExecuted = false;
+	earlyPhaseExecuted = false;
 
 	// Path tracing casts its own primary rays and does not read the game G-buffer, so CERT can run
 	// right after the shadow maps, before volumetric lighting and the world (exponential height fog).
-	// Everything after that then samples this frame's volumetric visibility. GI needs the G-buffer
-	// and still runs from Execute.
-	if (!Available() || !IsPathTracing() || !globals::shaderCache->IsEnabled())
+	// Everything after that then samples this frame's volumetric visibility. GI needs the G-buffer:
+	// only CERT's Early phase (scene, TLAS, volumetric visibility) runs here, the rest from Execute.
+	if (!Available() || !globals::shaderCache->IsEnabled())
+		return;
+
+	const bool earlyPhase = !IsPathTracing() && (IsGlobalIllumination() || IsRaytracedShadows());
+	if (!IsPathTracing() && !earlyPhase)
 		return;
 
 	// Shadow maps leave the last cascade's camera bound. Rebind the world camera (Main::Draw does the
@@ -232,9 +266,30 @@ void Raytracing::EarlyExecute()
 	SkyCubeToHemi();
 	creationEngineRaytracing->UpdateCamera();
 
+	if (earlyPhase) {
+		if (!creationEngineRaytracing->ExecuteEarly)
+			return;
+
+		ProcessLLFLights();
+		earlyPhaseExecuted = creationEngineRaytracing->ExecuteEarly();
+
+		// Volumetric lighting renders next: give it this frame's volume
+		if (earlyPhaseExecuted)
+			FetchVolumetricVisibility();
+		return;
+	}
+
 	ExecuteCERT();
 
 	earlyExecuted = true;
+}
+
+void Raytracing::FinishShadowsOnlyFrame()
+{
+	creationEngineRaytracing->PostExecution();
+
+	if (settings.PerfOverlay != OverlayMode::None && creationEngineRaytracing->GetPassTimings)
+		creationEngineRaytracing->GetPassTimings(passTimings);
 }
 
 void Raytracing::Execute()
@@ -255,21 +310,7 @@ void Raytracing::ExecuteCERT()
 {
 	// Light Limit Fix owns inverse-square lighting; processing writes each light's effective radius back
 	// to its runtime data, which CERT reads.
-	auto& llf = globals::features::lightLimitFix;
-	if (llf.loaded) {
-		const auto updateLights = [&](const auto& lights) {
-			for (const auto& entry : lights) {
-				auto* bsLight = entry.get();
-				if (bsLight && bsLight->light)
-					(void)llf.ProcessLight(bsLight, bsLight->light.get());
-			}
-		};
-		if (auto* shadowSceneNode = globals::game::smState->shadowSceneNode[0]) {
-			auto& runtimeData = shadowSceneNode->GetRuntimeData();
-			updateLights(runtimeData.activeLights);
-			updateLights(runtimeData.activeShadowLights);
-		}
-	}
+	ProcessLLFLights();
 
 	{
 		float2 screenSize{ static_cast<float>(globals::game::graphicsState->screenWidth), static_cast<float>(globals::game::graphicsState->screenHeight) };

@@ -79,8 +79,16 @@ public:
 	void UpdateSettings();
 	CreationEngineRaytracing::Settings GetSettings() const;
 
-	/** @brief Path tracing only: runs CERT right after the shadow maps (before volumetric lighting and the world). */
+	/**
+	 * @brief Runs right after the shadow maps (before volumetric lighting and the world).
+	 * Path tracing: all of CERT. Global Illumination / ray-traced shadows: CERT's Early phase (scene, TLAS,
+	 * volumetric visibility); the rest runs from the shadow mask hook and Execute.
+	 */
 	void EarlyExecute();
+	/** @brief CERT's Early phase ran this frame (GI / ray-traced shadows), camera and feature data are current. */
+	bool earlyPhaseExecuted = false;
+	/** @brief Shadows only (no CERT mode): ends the frame on the host side (post execution, overlay timings). */
+	void FinishShadowsOnlyFrame();
 	/** @brief Runs CERT (unless EarlyExecute already did this frame), then composites its output. */
 	void Execute();
 	void ExecuteCERT();
@@ -95,6 +103,10 @@ public:
 	bool IsPathTracing() const;
 	bool IsPathTracingCull() const;
 	bool IsGlobalIllumination() const;
+	/** @brief Ray-traced shadow mask active: Shadows feature enabled, with Global Illumination or no CERT mode (not Path Tracing). */
+	bool IsRaytracedShadows() const;
+	/** @brief Light Limit Fix writes each light's effective radius back to its runtime data, which CERT reads. */
+	void ProcessLLFLights() const;
 	void UpdateJitter(float2 a_jitter);
 
 	void GetRayReconstructionInputs(ID3D11Resource*& diffuseAlbedo, ID3D11Resource*& specularAlbedo,
@@ -252,12 +264,19 @@ public:
 			static void thunk(bool a1)
 			{
 				auto& rt = globals::features::raytracing;
-				if (rt.loaded && !(rt.Available() && rt.Mode() != CreationEngineRaytracing::Mode::None))
+				// Shadows only still produces the ray-traced volume (fetched after ExecuteEarly)
+				if (rt.loaded && !(rt.Available() && (rt.Mode() != CreationEngineRaytracing::Mode::None || rt.IsRaytracedShadows())))
 					rt.ClearVolumetricVisibility();
 
+				// Shadows only (no CERT mode): the shadow mask still needs this frame's camera and feature data
+				if (rt.Available() && rt.Mode() == CreationEngineRaytracing::Mode::None && rt.IsRaytracedShadows() && !rt.earlyPhaseExecuted) {
+					rt.UpdateFeatureData();
+					rt.creationEngineRaytracing->UpdateCamera();
+				}
+
 				if (rt.Available() && rt.Mode() != CreationEngineRaytracing::Mode::None) {
-					// Already done by EarlyExecute when path tracing
-					if (!rt.earlyExecuted) {
+					// Already done by EarlyExecute
+					if (!rt.earlyExecuted && !rt.earlyPhaseExecuted) {
 						rt.UpdateFeatureData();
 						rt.SkyCubeToHemi();
 						rt.creationEngineRaytracing->UpdateCamera();

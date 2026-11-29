@@ -58,6 +58,7 @@
 #include "Raytracing.h"
 #include "Features/PathTracing.h"
 #include "Features/GlobalIllumination.h"
+#include "Features/RaytracedShadows.h"
 
 #include <unordered_map>
 
@@ -252,6 +253,7 @@ const std::vector<Feature*>& Feature::GetFeatureList()
 		&globals::features::raytracing,
 		&globals::features::pathTracing,
 		&globals::features::globalIllumination,
+		&globals::features::raytracedShadows,
 		&globals::features::volumetricShadows,
 		&globals::features::grassLighting,
 		&globals::features::grassCollision,
