@@ -165,9 +165,45 @@ namespace SIE
 		constexpr const char* PixelShaderProfile = "ps_5_0";
 		constexpr const char* ComputeShaderProfile = "cs_5_0";
 
+		static std::string GetShaderName(const RE::BSShader& shader, uint32_t descriptor)
+		{
+			if (shader.shaderType == RE::BSShader::Type::ImageSpace)
+				return static_cast<const RE::BSImagespaceShader&>(shader).originalShaderName;
+			if (shader.shaderType != RE::BSShader::Type::Lighting)
+				return shader.fxpFilename;
+
+			using Technique = ShaderCache::LightingShaderTechniques;
+			std::string_view suffix;
+			switch (ShaderCache::GetLightingTechnique(descriptor)) {
+			case Technique::Envmap:
+			case Technique::MultilayerParallax:
+			case Technique::Eye:
+				suffix = "EnvMap";
+				break;
+			case Technique::MTLand:
+			case Technique::MTLandLODBlend:
+				suffix = "Land";
+				break;
+			case Technique::LODLand:
+			case Technique::LODObjects:
+			case Technique::LODObjectHD:
+			case Technique::LODLandNoise:
+				suffix = "LOD";
+				break;
+			case Technique::TreeAnim:
+				suffix = "TreeAnim";
+				break;
+			default:
+				break;
+			}
+
+			return suffix.empty() ? "Lighting" : std::format("Lighting.{}", suffix);
+		}
+
 		static std::wstring GetShaderPath(const std::string_view& name)
 		{
-			return std::format(L"Data/Shaders/{}.hlsl", std::wstring(name.begin(), name.end()));
+			const auto directory = name == "Lighting" || name.starts_with("Lighting.") ? L"Data/Shaders/Lighting/" : L"Data/Shaders/";
+			return std::format(L"{}{}.hlsl", directory, std::wstring(name.begin(), name.end()));
 		}
 
 		static const char* GetShaderProfile(ShaderClass shaderClass)
@@ -1772,10 +1808,7 @@ namespace SIE
 						diskCacheOutdated = true;
 						logger::debug("Failed to read disk cache mtime for {}: {}", Util::WStringToString(diskPath), ec.message());
 					} else {
-						const std::wstring shaderSourcePath = GetShaderPath(
-							shader.shaderType == RE::BSShader::Type::ImageSpace ?
-								static_cast<const RE::BSImagespaceShader&>(shader).originalShaderName :
-								shader.fxpFilename);
+						const std::wstring shaderSourcePath = GetShaderPath(GetShaderName(shader, descriptor));
 						const auto sourceTime = std::filesystem::last_write_time(shaderSourcePath, ec);
 						if (ec) {
 							diskCacheOutdated = true;
@@ -1828,10 +1861,8 @@ namespace SIE
 			defines[lastIndex] = { nullptr, nullptr };  // do final entry
 			GetShaderDefines(shader, descriptor, std::span{ defines }.subspan(lastIndex));
 
-			const std::wstring path = GetShaderPath(
-				shader.shaderType == RE::BSShader::Type::ImageSpace ?
-					static_cast<const RE::BSImagespaceShader&>(shader).originalShaderName :
-					shader.fxpFilename);
+			const auto shaderName = GetShaderName(shader, descriptor);
+			const std::wstring path = GetShaderPath(shaderName);
 			auto pathString = Util::WStringToString(path);
 			if (!std::filesystem::exists(path)) {
 				logger::error("Failed to compile {} shader {}::{:X}: {} does not exist", magic_enum::enum_name(shaderClass), magic_enum::enum_name(type), descriptor, pathString);
@@ -1860,8 +1891,11 @@ namespace SIE
 			}
 
 			// Track includes
-			TrackingIncludeHandler includeHandler(std::filesystem::path(path).parent_path());
-			TrackingIncludeHandler preprocessHandler(std::filesystem::path(path).parent_path());
+			auto includeRoot = std::filesystem::path(path).parent_path();
+			if (type == RE::BSShader::Type::Lighting)
+				includeRoot = includeRoot.parent_path();
+			TrackingIncludeHandler includeHandler(includeRoot);
+			TrackingIncludeHandler preprocessHandler(includeRoot);
 			auto shared = AcquireSharedCompile(shaderClass, path, pathString, defines.data(), flags, preprocessHandler);
 			shaderBlob = std::move(shared.blob);
 			auto& dedupeTicket = shared.ticket;
@@ -2648,10 +2682,7 @@ namespace SIE
 			shaderMap.insert_or_assign(key, ShaderCacheResult{ std::move(shared), status, system_clock::now(), fromDisk });
 		}
 		mapCV.notify_all();  // wake threads waiting on a Pending→Completed/Failed transition
-		const std::wstring path = SIE::SShaderCache::GetShaderPath(
-			shader.shaderType == RE::BSShader::Type::ImageSpace ?
-				static_cast<const RE::BSImagespaceShader&>(shader).originalShaderName :
-				shader.fxpFilename);
+		const std::wstring path = SIE::SShaderCache::GetShaderPath(SIE::SShaderCache::GetShaderName(shader, descriptor));
 		auto pathString = Util::WStringToString(path);
 		// Always create or update an hlsl->shader record so failing compiles are
 		// trackable and can be invalidated by the file watcher. This allows

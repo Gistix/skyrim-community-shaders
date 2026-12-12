@@ -161,6 +161,158 @@ file_common_defines:
             - WATER_EFFECTS
             - SSS
         CSHADER: []
+    Lighting.EnvMap.hlsl:
+        PSHADER:
+            - TERRAIN_SHADOWS
+            - CS_HAIR
+            - SCREEN_SPACE_SHADOWS
+            - DYNAMIC_CUBEMAPS
+            - SKYLIGHTING
+            - TERRAIN_VARIATION
+            - VC
+            - CLOUD_SHADOWS
+            - LIGHT_LIMIT_FIX
+            - WATER_EFFECTS
+            - SSS
+            - IBL
+            - WETNESS_EFFECTS
+            - LOD_BLENDING
+            - SSGI
+            - EXTENDED_MATERIALS
+            - EXTENDED_TRANSLUCENCY
+        VSHADER:
+            - TERRAIN_SHADOWS
+            - CS_HAIR
+            - DYNAMIC_CUBEMAPS
+            - SCREEN_SPACE_SHADOWS
+            - SKYLIGHTING
+            - TERRAIN_VARIATION
+            - CLOUD_SHADOWS
+            - LIGHT_LIMIT_FIX
+            - WATER_EFFECTS
+            - SSS
+            - IBL
+            - WETNESS_EFFECTS
+            - LOD_BLENDING
+            - SSGI
+            - EXTENDED_MATERIALS
+            - EXTENDED_TRANSLUCENCY
+        CSHADER: []
+
+    Lighting.Land.hlsl:
+        PSHADER:
+            - TERRAIN_SHADOWS
+            - CS_HAIR
+            - SCREEN_SPACE_SHADOWS
+            - DYNAMIC_CUBEMAPS
+            - SKYLIGHTING
+            - TERRAIN_VARIATION
+            - VC
+            - CLOUD_SHADOWS
+            - LIGHT_LIMIT_FIX
+            - WATER_EFFECTS
+            - SSS
+            - IBL
+            - WETNESS_EFFECTS
+            - LOD_BLENDING
+            - SSGI
+            - EXTENDED_MATERIALS
+            - EXTENDED_TRANSLUCENCY
+        VSHADER:
+            - TERRAIN_SHADOWS
+            - CS_HAIR
+            - DYNAMIC_CUBEMAPS
+            - SCREEN_SPACE_SHADOWS
+            - SKYLIGHTING
+            - TERRAIN_VARIATION
+            - CLOUD_SHADOWS
+            - LIGHT_LIMIT_FIX
+            - WATER_EFFECTS
+            - SSS
+            - IBL
+            - WETNESS_EFFECTS
+            - LOD_BLENDING
+            - SSGI
+            - EXTENDED_MATERIALS
+            - EXTENDED_TRANSLUCENCY
+        CSHADER: []
+
+    Lighting.LOD.hlsl:
+        PSHADER:
+            - TERRAIN_SHADOWS
+            - CS_HAIR
+            - SCREEN_SPACE_SHADOWS
+            - DYNAMIC_CUBEMAPS
+            - SKYLIGHTING
+            - TERRAIN_VARIATION
+            - VC
+            - CLOUD_SHADOWS
+            - LIGHT_LIMIT_FIX
+            - WATER_EFFECTS
+            - SSS
+            - IBL
+            - WETNESS_EFFECTS
+            - LOD_BLENDING
+            - SSGI
+            - EXTENDED_MATERIALS
+            - EXTENDED_TRANSLUCENCY
+        VSHADER:
+            - TERRAIN_SHADOWS
+            - CS_HAIR
+            - DYNAMIC_CUBEMAPS
+            - SCREEN_SPACE_SHADOWS
+            - SKYLIGHTING
+            - TERRAIN_VARIATION
+            - CLOUD_SHADOWS
+            - LIGHT_LIMIT_FIX
+            - WATER_EFFECTS
+            - SSS
+            - IBL
+            - WETNESS_EFFECTS
+            - LOD_BLENDING
+            - SSGI
+            - EXTENDED_MATERIALS
+            - EXTENDED_TRANSLUCENCY
+        CSHADER: []
+
+    Lighting.TreeAnim.hlsl:
+        PSHADER:
+            - TERRAIN_SHADOWS
+            - CS_HAIR
+            - SCREEN_SPACE_SHADOWS
+            - DYNAMIC_CUBEMAPS
+            - SKYLIGHTING
+            - TERRAIN_VARIATION
+            - VC
+            - CLOUD_SHADOWS
+            - LIGHT_LIMIT_FIX
+            - WATER_EFFECTS
+            - SSS
+            - IBL
+            - WETNESS_EFFECTS
+            - LOD_BLENDING
+            - SSGI
+            - EXTENDED_MATERIALS
+            - EXTENDED_TRANSLUCENCY
+        VSHADER:
+            - TERRAIN_SHADOWS
+            - CS_HAIR
+            - DYNAMIC_CUBEMAPS
+            - SCREEN_SPACE_SHADOWS
+            - SKYLIGHTING
+            - TERRAIN_VARIATION
+            - CLOUD_SHADOWS
+            - LIGHT_LIMIT_FIX
+            - WATER_EFFECTS
+            - SSS
+            - IBL
+            - WETNESS_EFFECTS
+            - LOD_BLENDING
+            - SSGI
+            - EXTENDED_MATERIALS
+            - EXTENDED_TRANSLUCENCY
+        CSHADER: []
+
     Lighting.hlsl:
         PSHADER:
             - TERRAIN_SHADOWS
@@ -198,6 +350,7 @@ file_common_defines:
             - EXTENDED_MATERIALS
             - EXTENDED_TRANSLUCENCY
         CSHADER: []
+
     Water.hlsl:
         PSHADER:
             - IBL
@@ -14170,7 +14323,7 @@ shaders:
                         - INDEXED_TEXTURE
                         - FALLOFF
                         - STRIP_PARTICLES
-    - file: Lighting.hlsl
+    - file: Lighting/Lighting.EnvMap.hlsl
       configs:
           PSHADER:
               common_defines:
@@ -14195,44 +14348,6 @@ shaders:
                   - EXTENDED_MATERIALS
                   - EXTENDED_TRANSLUCENCY
               entries:
-                  - entry: Lighting:Pixel:4100001
-                    defines:
-                        - DO_ALPHA_TEST
-                        - FACEGEN
-                  - entry: Lighting:Pixel:100001
-                    defines:
-                        - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:100801
-                    defines:
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:108001
-                    defines:
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:8001
-                    defines:
-                        - PROJECTED_UV
-                  - entry: Lighting:Pixel:110001
-                    defines:
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:109001
-                    defines:
-                        - BACK_LIGHTING
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:111801
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:101801
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
                   - entry: Lighting:Pixel:1008001
                     defines:
                         - PROJECTED_UV
@@ -14245,26 +14360,6 @@ shaders:
                     defines:
                         - BACK_LIGHTING
                         - ENVMAP
-                  - entry: Lighting:Pixel:9001
-                    defines:
-                        - BACK_LIGHTING
-                        - PROJECTED_UV
-                  - entry: Lighting:Pixel:1
-                    defines: []
-                  - entry: Lighting:Pixel:1001
-                    defines:
-                        - BACK_LIGHTING
-                  - entry: Lighting:Pixel:13000001
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
-                  - entry: Lighting:Pixel:13000021
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
-                        - LANDSCAPE_SEAMS
                   - entry: Lighting:Pixel:10100001
                     defines:
                         - DO_ALPHA_TEST
@@ -14272,94 +14367,6 @@ shaders:
                   - entry: Lighting:Pixel:10000001
                     defines:
                         - EYE
-                  - entry: Lighting:Pixel:F048001
-                    defines:
-                        - PROJECTED_UV
-                        - WORLD_MAP
-                        - LODOBJECTSHD
-                  - entry: Lighting:Pixel:F148001
-                    defines:
-                        - PROJECTED_UV
-                        - WORLD_MAP
-                        - DO_ALPHA_TEST
-                        - LODOBJECTSHD
-                  - entry: Lighting:Pixel:F140001
-                    defines:
-                        - WORLD_MAP
-                        - DO_ALPHA_TEST
-                        - LODOBJECTSHD
-                  - entry: Lighting:Pixel:F108001
-                    defines:
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - LODOBJECTSHD
-                  - entry: Lighting:Pixel:F040001
-                    defines:
-                        - WORLD_MAP
-                        - LODOBJECTSHD
-                  - entry: Lighting:Pixel:F000001
-                    defines:
-                        - LODOBJECTSHD
-                  - entry: Lighting:Pixel:E109001
-                    defines:
-                        - BACK_LIGHTING
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - MULTI_INDEX
-                        - SPARKLE
-                  - entry: Lighting:Pixel:E108001
-                    defines:
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - MULTI_INDEX
-                        - SPARKLE
-                  - entry: Lighting:Pixel:E009001
-                    defines:
-                        - BACK_LIGHTING
-                        - PROJECTED_UV
-                        - MULTI_INDEX
-                        - SPARKLE
-                  - entry: Lighting:Pixel:E008001
-                    defines:
-                        - PROJECTED_UV
-                        - MULTI_INDEX
-                        - SPARKLE
-                  - entry: Lighting:Pixel:D048001
-                    defines:
-                        - PROJECTED_UV
-                        - WORLD_MAP
-                        - LODOBJECTS
-                  - entry: Lighting:Pixel:D148001
-                    defines:
-                        - PROJECTED_UV
-                        - WORLD_MAP
-                        - DO_ALPHA_TEST
-                        - LODOBJECTS
-                  - entry: Lighting:Pixel:D140001
-                    defines:
-                        - WORLD_MAP
-                        - DO_ALPHA_TEST
-                        - LODOBJECTS
-                  - entry: Lighting:Pixel:D108001
-                    defines:
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - LODOBJECTS
-                  - entry: Lighting:Pixel:D100001
-                    defines:
-                        - DO_ALPHA_TEST
-                        - LODOBJECTS
-                  - entry: Lighting:Pixel:D040001
-                    defines:
-                        - WORLD_MAP
-                        - LODOBJECTS
-                  - entry: Lighting:Pixel:C100001
-                    defines:
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:C000001
-                    defines:
-                        - TREE_ANIM
                   - entry: Lighting:Pixel:B100001
                     defines:
                         - DO_ALPHA_TEST
@@ -14376,51 +14383,6 @@ shaders:
                         - BACK_LIGHTING
                         - MULTI_LAYER_PARALLAX
                         - ENVMAP
-                  - entry: Lighting:Pixel:8000001
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                  - entry: Lighting:Pixel:8000021
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LANDSCAPE_SEAMS
-                  - entry: Lighting:Pixel:6118001
-                    defines:
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - DEPTH_WRITE_DECALS
-                        - HAIR
-                  - entry: Lighting:Pixel:6108001
-                    defines:
-                        - DO_ALPHA_TEST
-                        - DEPTH_WRITE_DECALS
-                        - HAIR
-                  - entry: Lighting:Pixel:6100001
-                    defines:
-                        - DO_ALPHA_TEST
-                        - HAIR
-                  - entry: Lighting:Pixel:6000001
-                    defines:
-                        - HAIR
-                  - entry: Lighting:Pixel:5100001
-                    defines:
-                        - DO_ALPHA_TEST
-                        - FACEGEN_RGB_TINT
-                  - entry: Lighting:Pixel:5000001
-                    defines:
-                        - FACEGEN_RGB_TINT
-                  - entry: Lighting:Pixel:3100001
-                    defines:
-                        - DO_ALPHA_TEST
-                        - PARALLAX
-                  - entry: Lighting:Pixel:3000001
-                    defines:
-                        - PARALLAX
-                  - entry: Lighting:Pixel:101001
-                    defines:
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
                   - entry: Lighting:Pixel:1100001
                     defines:
                         - DO_ALPHA_TEST
@@ -14447,16 +14409,6 @@ shaders:
                     defines:
                         - ANISO_LIGHTING
                         - ENVMAP
-                  - entry: Lighting:Pixel:10001
-                    defines:
-                        - ANISO_LIGHTING
-                  - entry: Lighting:Pixel:801
-                    defines:
-                        - RIM_LIGHTING
-                  - entry: Lighting:Pixel:1801
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
                   - entry: Lighting:Pixel:B101801
                     defines:
                         - RIM_LIGHTING
@@ -14510,157 +14462,704 @@ shaders:
                         - RIM_LIGHTING
                         - BACK_LIGHTING
                         - ENVMAP
-                  - entry: Lighting:Pixel:11801
+                  - entry: Lighting:Pixel:B101811
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B100811
+                    defines:
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B001811
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B000811
+                    defines:
+                        - RIM_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1101811
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1100811
+                    defines:
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1111811
                     defines:
                         - RIM_LIGHTING
                         - BACK_LIGHTING
                         - ANISO_LIGHTING
-                  - entry: Lighting:Pixel:8009
-                    defines:
-                        - PROJECTED_UV
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:9
-                    defines:
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:108009
-                    defines:
-                        - PROJECTED_UV
                         - DO_ALPHA_TEST
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:F048009
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1011811
                     defines:
-                        - PROJECTED_UV
-                        - WORLD_MAP
-                        - LODOBJECTSHD
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:18009
-                    defines:
-                        - PROJECTED_UV
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
                         - ANISO_LIGHTING
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:F040009
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1001811
                     defines:
-                        - WORLD_MAP
-                        - LODOBJECTSHD
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:10009
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:10100011
                     defines:
-                        - ANISO_LIGHTING
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:118009
-                    defines:
-                        - PROJECTED_UV
-                        - ANISO_LIGHTING
                         - DO_ALPHA_TEST
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:F140009
+                        - EYE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:10000011
                     defines:
-                        - WORLD_MAP
+                        - EYE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B100011
+                    defines:
                         - DO_ALPHA_TEST
-                        - LODOBJECTSHD
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:F148009
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B000011
                     defines:
-                        - PROJECTED_UV
-                        - WORLD_MAP
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B101011
+                    defines:
+                        - BACK_LIGHTING
                         - DO_ALPHA_TEST
-                        - LODOBJECTSHD
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:D008009
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B001011
                     defines:
-                        - PROJECTED_UV
-                        - LODOBJECTS
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:110009
+                        - BACK_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1100011
+                    defines:
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1110011
                     defines:
                         - ANISO_LIGHTING
                         - DO_ALPHA_TEST
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:D000009
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1101011
                     defines:
-                        - LODOBJECTS
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:D100009
-                    defines:
+                        - BACK_LIGHTING
                         - DO_ALPHA_TEST
-                        - LODOBJECTS
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:D108009
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1108011
                     defines:
                         - PROJECTED_UV
                         - DO_ALPHA_TEST
-                        - LODOBJECTS
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:D048009
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1000011
                     defines:
-                        - PROJECTED_UV
-                        - WORLD_MAP
-                        - LODOBJECTS
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:D040009
-                    defines:
-                        - WORLD_MAP
-                        - LODOBJECTS
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:D140009
-                    defines:
-                        - WORLD_MAP
-                        - DO_ALPHA_TEST
-                        - LODOBJECTS
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:D148009
-                    defines:
-                        - PROJECTED_UV
-                        - WORLD_MAP
-                        - DO_ALPHA_TEST
-                        - LODOBJECTS
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:F008009
-                    defines:
-                        - PROJECTED_UV
-                        - LODOBJECTSHD
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:F000009
-                    defines:
-                        - LODOBJECTSHD
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:F100009
-                    defines:
-                        - DO_ALPHA_TEST
-                        - LODOBJECTSHD
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:F108009
-                    defines:
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - LODOBJECTSHD
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:C100009
-                    defines:
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:C000009
-                    defines:
-                        - TREE_ANIM
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:C110009
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1010011
                     defines:
                         - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:C010009
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1001011
                     defines:
+                        - BACK_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1008011
+                    defines:
+                        - PROJECTED_UV
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:10100201
+                    defines:
+                        - SPECULAR
+                        - DO_ALPHA_TEST
+                        - EYE
+                  - entry: Lighting:Pixel:10000201
+                    defines:
+                        - SPECULAR
+                        - EYE
+                  - entry: Lighting:Pixel:B100201
+                    defines:
+                        - SPECULAR
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:B101201
+                    defines:
+                        - SPECULAR
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:B000201
+                    defines:
+                        - SPECULAR
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:B001201
+                    defines:
+                        - SPECULAR
+                        - BACK_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1100201
+                    defines:
+                        - SPECULAR
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1110201
+                    defines:
+                        - SPECULAR
                         - ANISO_LIGHTING
-                        - TREE_ANIM
-                        - TRUE_PBR
-                        - GLINT
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1101201
+                    defines:
+                        - SPECULAR
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1108201
+                    defines:
+                        - SPECULAR
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1000201
+                    defines:
+                        - SPECULAR
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1001201
+                    defines:
+                        - SPECULAR
+                        - BACK_LIGHTING
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1008201
+                    defines:
+                        - SPECULAR
+                        - PROJECTED_UV
+                        - ENVMAP
+                  - entry: Lighting:Pixel:B101A01
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:B100A01
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:B001A01
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1101A01
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1100A01
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1011A01
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ANISO_LIGHTING
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1001A01
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1000A01
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - ENVMAP
+                  - entry: Lighting:Pixel:10100211
+                    defines:
+                        - SPECULAR
+                        - DO_ALPHA_TEST
+                        - EYE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:10000211
+                    defines:
+                        - SPECULAR
+                        - EYE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B100211
+                    defines:
+                        - SPECULAR
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B101211
+                    defines:
+                        - SPECULAR
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B000211
+                    defines:
+                        - SPECULAR
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B001211
+                    defines:
+                        - SPECULAR
+                        - BACK_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1100211
+                    defines:
+                        - SPECULAR
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1110211
+                    defines:
+                        - SPECULAR
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1101211
+                    defines:
+                        - SPECULAR
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1108211
+                    defines:
+                        - SPECULAR
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1000211
+                    defines:
+                        - SPECULAR
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1010211
+                    defines:
+                        - SPECULAR
+                        - ANISO_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1001211
+                    defines:
+                        - SPECULAR
+                        - BACK_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1008211
+                    defines:
+                        - SPECULAR
+                        - PROJECTED_UV
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B101A11
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B001A11
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B000A11
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1100A11
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1111A11
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1011A11
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ANISO_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1001A11
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1000A11
+                    defines:
+                        - SPECULAR
+                        - RIM_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:10000401
+                    defines:
+                        - SOFT_LIGHTING
+                        - EYE
+                  - entry: Lighting:Pixel:B100401
+                    defines:
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:B000401
+                    defines:
+                        - SOFT_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1100401
+                    defines:
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1000401
+                    defines:
+                        - SOFT_LIGHTING
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1100C01
+                    defines:
+                        - SOFT_LIGHTING
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1000C01
+                    defines:
+                        - SOFT_LIGHTING
+                        - RIM_LIGHTING
+                        - ENVMAP
+                  - entry: Lighting:Pixel:10100411
+                    defines:
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - EYE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B100411
+                    defines:
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B000411
+                    defines:
+                        - SOFT_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1100411
+                    defines:
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1000411
+                    defines:
+                        - SOFT_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1100C11
+                    defines:
+                        - SOFT_LIGHTING
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1000C11
+                    defines:
+                        - SOFT_LIGHTING
+                        - RIM_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:10100601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - EYE
+                  - entry: Lighting:Pixel:10000601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - EYE
+                  - entry: Lighting:Pixel:B100601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:B000601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1100601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1000601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - ENVMAP
+                  - entry: Lighting:Pixel:1100E01
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                  - entry: Lighting:Pixel:10100611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - EYE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:10000611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - EYE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B100611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:B000611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1100611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1000611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1100E11
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - ENVMAP
+                        - DEFERRED
+                  - entry: Lighting:Pixel:1000E11
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - RIM_LIGHTING
+                        - ENVMAP
+                        - DEFERRED
+          VSHADER:
+              common_defines:
+                  - D3DCOMPILE_DEBUG
+                  - D3DCOMPILE_SKIP_OPTIMIZATION
+                  - VSHADER
+                  - TERRAIN_SHADOWS
+                  - CS_HAIR
+                  - DYNAMIC_CUBEMAPS
+                  - SCREEN_SPACE_SHADOWS
+                  - SKYLIGHTING
+                  - TERRAIN_VARIATION
+                  - CLOUD_SHADOWS
+                  - LIGHT_LIMIT_FIX
+                  - WATER_EFFECTS
+                  - SSS
+                  - IBL
+                  - WETNESS_EFFECTS
+                  - LOD_BLENDING
+                  - SSGI
+                  - EXTENDED_MATERIALS
+                  - EXTENDED_TRANSLUCENCY
+              entries:
+                  - entry: Lighting:Vertex:B000001
+                    defines:
+                        - VC
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Vertex:1008001
+                    defines:
+                        - VC
+                        - PROJECTED_UV
+                        - ENVMAP
+                  - entry: Lighting:Vertex:1000001
+                    defines:
+                        - VC
+                        - ENVMAP
+                  - entry: Lighting:Vertex:B000000
+                    defines:
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Vertex:1000000
+                    defines:
+                        - ENVMAP
+                  - entry: Lighting:Vertex:10000002
+                    defines:
+                        - SKINNED
+                        - EYE
+                  - entry: Lighting:Vertex:B000002
+                    defines:
+                        - SKINNED
+                        - MULTI_LAYER_PARALLAX
+                        - ENVMAP
+                  - entry: Lighting:Vertex:1000002
+                    defines:
+                        - SKINNED
+                        - ENVMAP
+                  - entry: Lighting:Vertex:10000003
+                    defines:
+                        - VC
+                        - SKINNED
+                        - EYE
+                  - entry: Lighting:Vertex:1000003
+                    defines:
+                        - VC
+                        - SKINNED
+                        - ENVMAP
+
+    - file: Lighting/Lighting.Land.hlsl
+      configs:
+          PSHADER:
+              common_defines:
+                  - D3DCOMPILE_DEBUG
+                  - D3DCOMPILE_SKIP_OPTIMIZATION
+                  - PSHADER
+                  - TERRAIN_SHADOWS
+                  - CS_HAIR
+                  - SCREEN_SPACE_SHADOWS
+                  - DYNAMIC_CUBEMAPS
+                  - SKYLIGHTING
+                  - TERRAIN_VARIATION
+                  - VC
+                  - CLOUD_SHADOWS
+                  - LIGHT_LIMIT_FIX
+                  - WATER_EFFECTS
+                  - SSS
+                  - IBL
+                  - WETNESS_EFFECTS
+                  - LOD_BLENDING
+                  - SSGI
+                  - EXTENDED_MATERIALS
+                  - EXTENDED_TRANSLUCENCY
+              entries:
+                  - entry: Lighting:Pixel:13000001
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                  - entry: Lighting:Pixel:13000021
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                        - LANDSCAPE_SEAMS
+                  - entry: Lighting:Pixel:8000001
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                  - entry: Lighting:Pixel:8000021
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LANDSCAPE_SEAMS
                   - entry: Lighting:Pixel:8000009
                     defines:
                         - MULTI_TEXTURE
@@ -14727,34 +15226,303 @@ shaders:
                         - TRUE_PBR
                         - GLINT
                         - LANDSCAPE_SEAMS
-                  - entry: Lighting:Pixel:108019
+                  - entry: Lighting:Pixel:8000019
                     defines:
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
                         - DEFERRED
                         - TRUE_PBR
-                  - entry: Lighting:Pixel:100019
+                  - entry: Lighting:Pixel:8000039
                     defines:
-                        - DO_ALPHA_TEST
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
                         - DEFERRED
                         - TRUE_PBR
-                  - entry: Lighting:Pixel:19
+                        - LANDSCAPE_SEAMS
+                  - entry: Lighting:Pixel:8010019
                     defines:
-                        - DEFERRED
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:8019
-                    defines:
-                        - PROJECTED_UV
-                        - DEFERRED
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:118019
-                    defines:
-                        - PROJECTED_UV
                         - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
                         - DEFERRED
                         - TRUE_PBR
                         - GLINT
+                  - entry: Lighting:Pixel:8010039
+                    defines:
+                        - ANISO_LIGHTING
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                        - LANDSCAPE_SEAMS
+                  - entry: Lighting:Pixel:13000019
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                        - DEFERRED
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:13000039
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                        - DEFERRED
+                        - TRUE_PBR
+                        - LANDSCAPE_SEAMS
+                  - entry: Lighting:Pixel:13000011
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                        - DEFERRED
+                  - entry: Lighting:Pixel:13000031
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                        - DEFERRED
+                        - LANDSCAPE_SEAMS
+                  - entry: Lighting:Pixel:8000011
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:8000031
+                    defines:
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - DEFERRED
+                        - LANDSCAPE_SEAMS
+                  - entry: Lighting:Pixel:13000201
+                    defines:
+                        - SPECULAR
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                  - entry: Lighting:Pixel:8000201
+                    defines:
+                        - SPECULAR
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                  - entry: Lighting:Pixel:13000211
+                    defines:
+                        - SPECULAR
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                        - DEFERRED
+                  - entry: Lighting:Pixel:8000211
+                    defines:
+                        - SPECULAR
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - DEFERRED
+          VSHADER:
+              common_defines:
+                  - D3DCOMPILE_DEBUG
+                  - D3DCOMPILE_SKIP_OPTIMIZATION
+                  - VSHADER
+                  - TERRAIN_SHADOWS
+                  - CS_HAIR
+                  - DYNAMIC_CUBEMAPS
+                  - SCREEN_SPACE_SHADOWS
+                  - SKYLIGHTING
+                  - TERRAIN_VARIATION
+                  - CLOUD_SHADOWS
+                  - LIGHT_LIMIT_FIX
+                  - WATER_EFFECTS
+                  - SSS
+                  - IBL
+                  - WETNESS_EFFECTS
+                  - LOD_BLENDING
+                  - SSGI
+                  - EXTENDED_MATERIALS
+                  - EXTENDED_TRANSLUCENCY
+              entries:
+                  - entry: Lighting:Vertex:13000001
+                    defines:
+                        - VC
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+                        - LOD_LAND_BLEND
+                  - entry: Lighting:Vertex:8000001
+                    defines:
+                        - VC
+                        - MULTI_TEXTURE
+                        - LANDSCAPE
+
+    - file: Lighting/Lighting.LOD.hlsl
+      configs:
+          PSHADER:
+              common_defines:
+                  - D3DCOMPILE_DEBUG
+                  - D3DCOMPILE_SKIP_OPTIMIZATION
+                  - PSHADER
+                  - TERRAIN_SHADOWS
+                  - CS_HAIR
+                  - SCREEN_SPACE_SHADOWS
+                  - DYNAMIC_CUBEMAPS
+                  - SKYLIGHTING
+                  - TERRAIN_VARIATION
+                  - VC
+                  - CLOUD_SHADOWS
+                  - LIGHT_LIMIT_FIX
+                  - WATER_EFFECTS
+                  - SSS
+                  - IBL
+                  - WETNESS_EFFECTS
+                  - LOD_BLENDING
+                  - SSGI
+                  - EXTENDED_MATERIALS
+                  - EXTENDED_TRANSLUCENCY
+              entries:
+                  - entry: Lighting:Pixel:F048001
+                    defines:
+                        - PROJECTED_UV
+                        - WORLD_MAP
+                        - LODOBJECTSHD
+                  - entry: Lighting:Pixel:F148001
+                    defines:
+                        - PROJECTED_UV
+                        - WORLD_MAP
+                        - DO_ALPHA_TEST
+                        - LODOBJECTSHD
+                  - entry: Lighting:Pixel:F140001
+                    defines:
+                        - WORLD_MAP
+                        - DO_ALPHA_TEST
+                        - LODOBJECTSHD
+                  - entry: Lighting:Pixel:F108001
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - LODOBJECTSHD
+                  - entry: Lighting:Pixel:F040001
+                    defines:
+                        - WORLD_MAP
+                        - LODOBJECTSHD
+                  - entry: Lighting:Pixel:F000001
+                    defines:
+                        - LODOBJECTSHD
+                  - entry: Lighting:Pixel:D048001
+                    defines:
+                        - PROJECTED_UV
+                        - WORLD_MAP
+                        - LODOBJECTS
+                  - entry: Lighting:Pixel:D148001
+                    defines:
+                        - PROJECTED_UV
+                        - WORLD_MAP
+                        - DO_ALPHA_TEST
+                        - LODOBJECTS
+                  - entry: Lighting:Pixel:D140001
+                    defines:
+                        - WORLD_MAP
+                        - DO_ALPHA_TEST
+                        - LODOBJECTS
+                  - entry: Lighting:Pixel:D108001
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - LODOBJECTS
+                  - entry: Lighting:Pixel:D100001
+                    defines:
+                        - DO_ALPHA_TEST
+                        - LODOBJECTS
+                  - entry: Lighting:Pixel:D040001
+                    defines:
+                        - WORLD_MAP
+                        - LODOBJECTS
+                  - entry: Lighting:Pixel:F048009
+                    defines:
+                        - PROJECTED_UV
+                        - WORLD_MAP
+                        - LODOBJECTSHD
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:F040009
+                    defines:
+                        - WORLD_MAP
+                        - LODOBJECTSHD
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:F140009
+                    defines:
+                        - WORLD_MAP
+                        - DO_ALPHA_TEST
+                        - LODOBJECTSHD
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:F148009
+                    defines:
+                        - PROJECTED_UV
+                        - WORLD_MAP
+                        - DO_ALPHA_TEST
+                        - LODOBJECTSHD
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:D008009
+                    defines:
+                        - PROJECTED_UV
+                        - LODOBJECTS
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:D000009
+                    defines:
+                        - LODOBJECTS
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:D100009
+                    defines:
+                        - DO_ALPHA_TEST
+                        - LODOBJECTS
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:D108009
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - LODOBJECTS
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:D048009
+                    defines:
+                        - PROJECTED_UV
+                        - WORLD_MAP
+                        - LODOBJECTS
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:D040009
+                    defines:
+                        - WORLD_MAP
+                        - LODOBJECTS
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:D140009
+                    defines:
+                        - WORLD_MAP
+                        - DO_ALPHA_TEST
+                        - LODOBJECTS
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:D148009
+                    defines:
+                        - PROJECTED_UV
+                        - WORLD_MAP
+                        - DO_ALPHA_TEST
+                        - LODOBJECTS
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:F008009
+                    defines:
+                        - PROJECTED_UV
+                        - LODOBJECTSHD
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:F000009
+                    defines:
+                        - LODOBJECTSHD
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:F100009
+                    defines:
+                        - DO_ALPHA_TEST
+                        - LODOBJECTSHD
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:F108009
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - LODOBJECTSHD
+                        - TRUE_PBR
                   - entry: Lighting:Pixel:F140019
                     defines:
                         - WORLD_MAP
@@ -14762,13 +15530,6 @@ shaders:
                         - LODOBJECTSHD
                         - DEFERRED
                         - TRUE_PBR
-                  - entry: Lighting:Pixel:110019
-                    defines:
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
                   - entry: Lighting:Pixel:F148019
                     defines:
                         - PROJECTED_UV
@@ -14777,19 +15538,6 @@ shaders:
                         - LODOBJECTSHD
                         - DEFERRED
                         - TRUE_PBR
-                  - entry: Lighting:Pixel:10019
-                    defines:
-                        - ANISO_LIGHTING
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:18019
-                    defines:
-                        - PROJECTED_UV
-                        - ANISO_LIGHTING
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
                   - entry: Lighting:Pixel:F040019
                     defines:
                         - WORLD_MAP
@@ -14856,167 +15604,11 @@ shaders:
                         - LODOBJECTSHD
                         - DEFERRED
                         - TRUE_PBR
-                  - entry: Lighting:Pixel:C110019
-                    defines:
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
                   - entry: Lighting:Pixel:F000019
                     defines:
                         - LODOBJECTSHD
                         - DEFERRED
                         - TRUE_PBR
-                  - entry: Lighting:Pixel:C000019
-                    defines:
-                        - TREE_ANIM
-                        - DEFERRED
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:C100019
-                    defines:
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - DEFERRED
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:C010019
-                    defines:
-                        - ANISO_LIGHTING
-                        - TREE_ANIM
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:8000019
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - DEFERRED
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:8000039
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - DEFERRED
-                        - TRUE_PBR
-                        - LANDSCAPE_SEAMS
-                  - entry: Lighting:Pixel:8010019
-                    defines:
-                        - ANISO_LIGHTING
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:8010039
-                    defines:
-                        - ANISO_LIGHTING
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
-                        - LANDSCAPE_SEAMS
-                  - entry: Lighting:Pixel:13000019
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
-                        - DEFERRED
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:13000039
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
-                        - DEFERRED
-                        - TRUE_PBR
-                        - LANDSCAPE_SEAMS
-                  - entry: Lighting:Pixel:1B
-                    defines:
-                        - SKINNED
-                        - DEFERRED
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:1001B
-                    defines:
-                        - SKINNED
-                        - ANISO_LIGHTING
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:11001B
-                    defines:
-                        - SKINNED
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:C00001B
-                    defines:
-                        - SKINNED
-                        - TREE_ANIM
-                        - DEFERRED
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:C01001B
-                    defines:
-                        - SKINNED
-                        - ANISO_LIGHTING
-                        - TREE_ANIM
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:C11001B
-                    defines:
-                        - SKINNED
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - DEFERRED
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:1000B
-                    defines:
-                        - SKINNED
-                        - ANISO_LIGHTING
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:10000B
-                    defines:
-                        - SKINNED
-                        - DO_ALPHA_TEST
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:11000B
-                    defines:
-                        - SKINNED
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:C01000B
-                    defines:
-                        - SKINNED
-                        - ANISO_LIGHTING
-                        - TREE_ANIM
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:C10000B
-                    defines:
-                        - SKINNED
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - TRUE_PBR
-                  - entry: Lighting:Pixel:C11000B
-                    defines:
-                        - SKINNED
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - TRUE_PBR
-                        - GLINT
-                  - entry: Lighting:Pixel:5
-                    defines:
-                        - MODELSPACENORMALS
                   - entry: Lighting:Pixel:12040005
                     defines:
                         - MODELSPACENORMALS
@@ -15033,141 +15625,6 @@ shaders:
                         - MODELSPACENORMALS
                         - WORLD_MAP
                         - LODLANDSCAPE
-                  - entry: Lighting:Pixel:100005
-                    defines:
-                        - MODELSPACENORMALS
-                        - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:7
-                    defines:
-                        - SKINNED
-                        - MODELSPACENORMALS
-                  - entry: Lighting:Pixel:100007
-                    defines:
-                        - SKINNED
-                        - MODELSPACENORMALS
-                        - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:1811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B101811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B100811
-                    defines:
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B001811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B000811
-                    defines:
-                        - RIM_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:100811
-                    defines:
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1101811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1100811
-                    defines:
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1111811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1011811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ANISO_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1001811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:101811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - DEFERRED
-                  - entry: Lighting:Pixel:11811
-                    defines:
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ANISO_LIGHTING
-                        - DEFERRED
-                  - entry: Lighting:Pixel:9011
-                    defines:
-                        - BACK_LIGHTING
-                        - PROJECTED_UV
-                        - DEFERRED
-                  - entry: Lighting:Pixel:10011
-                    defines:
-                        - ANISO_LIGHTING
-                        - DEFERRED
-                  - entry: Lighting:Pixel:11
-                    defines:
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1011
-                    defines:
-                        - BACK_LIGHTING
-                        - DEFERRED
-                  - entry: Lighting:Pixel:13000011
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
-                        - DEFERRED
-                  - entry: Lighting:Pixel:13000031
-                    defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
-                        - DEFERRED
-                        - LANDSCAPE_SEAMS
-                  - entry: Lighting:Pixel:10100011
-                    defines:
-                        - DO_ALPHA_TEST
-                        - EYE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:10000011
-                    defines:
-                        - EYE
-                        - DEFERRED
                   - entry: Lighting:Pixel:F048011
                     defines:
                         - PROJECTED_UV
@@ -15206,26 +15663,6 @@ shaders:
                   - entry: Lighting:Pixel:F000011
                     defines:
                         - LODOBJECTSHD
-                        - DEFERRED
-                  - entry: Lighting:Pixel:E108011
-                    defines:
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - MULTI_INDEX
-                        - SPARKLE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:E009011
-                    defines:
-                        - BACK_LIGHTING
-                        - PROJECTED_UV
-                        - MULTI_INDEX
-                        - SPARKLE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:E008011
-                    defines:
-                        - PROJECTED_UV
-                        - MULTI_INDEX
-                        - SPARKLE
                         - DEFERRED
                   - entry: Lighting:Pixel:D048011
                     defines:
@@ -15271,6 +15708,192 @@ shaders:
                     defines:
                         - LODOBJECTS
                         - DEFERRED
+                  - entry: Lighting:Pixel:12040015
+                    defines:
+                        - MODELSPACENORMALS
+                        - WORLD_MAP
+                        - LODLANDSCAPE
+                        - LODLANDNOISE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:12000015
+                    defines:
+                        - MODELSPACENORMALS
+                        - LODLANDSCAPE
+                        - LODLANDNOISE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:9040015
+                    defines:
+                        - MODELSPACENORMALS
+                        - WORLD_MAP
+                        - LODLANDSCAPE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:9000015
+                    defines:
+                        - MODELSPACENORMALS
+                        - LODLANDSCAPE
+                        - DEFERRED
+          VSHADER:
+              common_defines:
+                  - D3DCOMPILE_DEBUG
+                  - D3DCOMPILE_SKIP_OPTIMIZATION
+                  - VSHADER
+                  - TERRAIN_SHADOWS
+                  - CS_HAIR
+                  - DYNAMIC_CUBEMAPS
+                  - SCREEN_SPACE_SHADOWS
+                  - SKYLIGHTING
+                  - TERRAIN_VARIATION
+                  - CLOUD_SHADOWS
+                  - LIGHT_LIMIT_FIX
+                  - WATER_EFFECTS
+                  - SSS
+                  - IBL
+                  - WETNESS_EFFECTS
+                  - LOD_BLENDING
+                  - SSGI
+                  - EXTENDED_MATERIALS
+                  - EXTENDED_TRANSLUCENCY
+              entries:
+                  - entry: Lighting:Vertex:12040004
+                    defines:
+                        - MODELSPACENORMALS
+                        - WORLD_MAP
+                        - LODLANDSCAPE
+                        - LODLANDNOISE
+                  - entry: Lighting:Vertex:9040004
+                    defines:
+                        - MODELSPACENORMALS
+                        - WORLD_MAP
+                        - LODLANDSCAPE
+                  - entry: Lighting:Vertex:9000004
+                    defines:
+                        - MODELSPACENORMALS
+                        - LODLANDSCAPE
+
+    - file: Lighting/Lighting.TreeAnim.hlsl
+      configs:
+          PSHADER:
+              common_defines:
+                  - D3DCOMPILE_DEBUG
+                  - D3DCOMPILE_SKIP_OPTIMIZATION
+                  - PSHADER
+                  - TERRAIN_SHADOWS
+                  - CS_HAIR
+                  - SCREEN_SPACE_SHADOWS
+                  - DYNAMIC_CUBEMAPS
+                  - SKYLIGHTING
+                  - TERRAIN_VARIATION
+                  - VC
+                  - CLOUD_SHADOWS
+                  - LIGHT_LIMIT_FIX
+                  - WATER_EFFECTS
+                  - SSS
+                  - IBL
+                  - WETNESS_EFFECTS
+                  - LOD_BLENDING
+                  - SSGI
+                  - EXTENDED_MATERIALS
+                  - EXTENDED_TRANSLUCENCY
+              entries:
+                  - entry: Lighting:Pixel:C100001
+                    defines:
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C000001
+                    defines:
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C100009
+                    defines:
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:C000009
+                    defines:
+                        - TREE_ANIM
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:C110009
+                    defines:
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:C010009
+                    defines:
+                        - ANISO_LIGHTING
+                        - TREE_ANIM
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:C110019
+                    defines:
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:C000019
+                    defines:
+                        - TREE_ANIM
+                        - DEFERRED
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:C100019
+                    defines:
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - DEFERRED
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:C010019
+                    defines:
+                        - ANISO_LIGHTING
+                        - TREE_ANIM
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:C00001B
+                    defines:
+                        - SKINNED
+                        - TREE_ANIM
+                        - DEFERRED
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:C01001B
+                    defines:
+                        - SKINNED
+                        - ANISO_LIGHTING
+                        - TREE_ANIM
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:C11001B
+                    defines:
+                        - SKINNED
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:C01000B
+                    defines:
+                        - SKINNED
+                        - ANISO_LIGHTING
+                        - TREE_ANIM
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:C10000B
+                    defines:
+                        - SKINNED
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:C11000B
+                    defines:
+                        - SKINNED
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - TRUE_PBR
+                        - GLINT
                   - entry: Lighting:Pixel:C100011
                     defines:
                         - DO_ALPHA_TEST
@@ -15280,41 +15903,498 @@ shaders:
                     defines:
                         - TREE_ANIM
                         - DEFERRED
-                  - entry: Lighting:Pixel:B100011
+                  - entry: Lighting:Pixel:C100201
+                    defines:
+                        - SPECULAR
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C000201
+                    defines:
+                        - SPECULAR
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C100211
+                    defines:
+                        - SPECULAR
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C000211
+                    defines:
+                        - SPECULAR
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C100401
+                    defines:
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C108401
+                    defines:
+                        - SOFT_LIGHTING
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C000401
+                    defines:
+                        - SOFT_LIGHTING
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C008401
+                    defines:
+                        - SOFT_LIGHTING
+                        - PROJECTED_UV
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C100411
+                    defines:
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C108411
+                    defines:
+                        - SOFT_LIGHTING
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C000411
+                    defines:
+                        - SOFT_LIGHTING
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C008411
+                    defines:
+                        - SOFT_LIGHTING
+                        - PROJECTED_UV
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C100601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C108601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C000601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C008601
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - PROJECTED_UV
+                        - TREE_ANIM
+                  - entry: Lighting:Pixel:C100611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C108611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C000611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - TREE_ANIM
+                        - DEFERRED
+                  - entry: Lighting:Pixel:C008611
+                    defines:
+                        - SPECULAR
+                        - SOFT_LIGHTING
+                        - PROJECTED_UV
+                        - TREE_ANIM
+                        - DEFERRED
+          VSHADER:
+              common_defines:
+                  - D3DCOMPILE_DEBUG
+                  - D3DCOMPILE_SKIP_OPTIMIZATION
+                  - VSHADER
+                  - TERRAIN_SHADOWS
+                  - CS_HAIR
+                  - DYNAMIC_CUBEMAPS
+                  - SCREEN_SPACE_SHADOWS
+                  - SKYLIGHTING
+                  - TERRAIN_VARIATION
+                  - CLOUD_SHADOWS
+                  - LIGHT_LIMIT_FIX
+                  - WATER_EFFECTS
+                  - SSS
+                  - IBL
+                  - WETNESS_EFFECTS
+                  - LOD_BLENDING
+                  - SSGI
+                  - EXTENDED_MATERIALS
+                  - EXTENDED_TRANSLUCENCY
+              entries:
+                  - entry: Lighting:Vertex:C008001
+                    defines:
+                        - VC
+                        - PROJECTED_UV
+                        - TREE_ANIM
+                  - entry: Lighting:Vertex:C000003
+                    defines:
+                        - VC
+                        - SKINNED
+                        - TREE_ANIM
+
+    - file: Lighting/Lighting.hlsl
+      configs:
+          PSHADER:
+              common_defines:
+                  - D3DCOMPILE_DEBUG
+                  - D3DCOMPILE_SKIP_OPTIMIZATION
+                  - PSHADER
+                  - TERRAIN_SHADOWS
+                  - CS_HAIR
+                  - SCREEN_SPACE_SHADOWS
+                  - DYNAMIC_CUBEMAPS
+                  - SKYLIGHTING
+                  - TERRAIN_VARIATION
+                  - VC
+                  - CLOUD_SHADOWS
+                  - LIGHT_LIMIT_FIX
+                  - WATER_EFFECTS
+                  - SSS
+                  - IBL
+                  - WETNESS_EFFECTS
+                  - LOD_BLENDING
+                  - SSGI
+                  - EXTENDED_MATERIALS
+                  - EXTENDED_TRANSLUCENCY
+              entries:
+                  - entry: Lighting:Pixel:4100001
                     defines:
                         - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B000011
+                        - FACEGEN
+                  - entry: Lighting:Pixel:100001
                     defines:
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B101011
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:100801
+                    defines:
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:108001
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:8001
+                    defines:
+                        - PROJECTED_UV
+                  - entry: Lighting:Pixel:110001
+                    defines:
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:109001
+                    defines:
+                        - BACK_LIGHTING
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:111801
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:101801
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:9001
+                    defines:
+                        - BACK_LIGHTING
+                        - PROJECTED_UV
+                  - entry: Lighting:Pixel:1
+                    defines: []
+                  - entry: Lighting:Pixel:1001
+                    defines:
+                        - BACK_LIGHTING
+                  - entry: Lighting:Pixel:E109001
+                    defines:
+                        - BACK_LIGHTING
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - MULTI_INDEX
+                        - SPARKLE
+                  - entry: Lighting:Pixel:E108001
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - MULTI_INDEX
+                        - SPARKLE
+                  - entry: Lighting:Pixel:E009001
+                    defines:
+                        - BACK_LIGHTING
+                        - PROJECTED_UV
+                        - MULTI_INDEX
+                        - SPARKLE
+                  - entry: Lighting:Pixel:E008001
+                    defines:
+                        - PROJECTED_UV
+                        - MULTI_INDEX
+                        - SPARKLE
+                  - entry: Lighting:Pixel:6118001
+                    defines:
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - DEPTH_WRITE_DECALS
+                        - HAIR
+                  - entry: Lighting:Pixel:6108001
+                    defines:
+                        - DO_ALPHA_TEST
+                        - DEPTH_WRITE_DECALS
+                        - HAIR
+                  - entry: Lighting:Pixel:6100001
+                    defines:
+                        - DO_ALPHA_TEST
+                        - HAIR
+                  - entry: Lighting:Pixel:6000001
+                    defines:
+                        - HAIR
+                  - entry: Lighting:Pixel:5100001
+                    defines:
+                        - DO_ALPHA_TEST
+                        - FACEGEN_RGB_TINT
+                  - entry: Lighting:Pixel:5000001
+                    defines:
+                        - FACEGEN_RGB_TINT
+                  - entry: Lighting:Pixel:3100001
+                    defines:
+                        - DO_ALPHA_TEST
+                        - PARALLAX
+                  - entry: Lighting:Pixel:3000001
+                    defines:
+                        - PARALLAX
+                  - entry: Lighting:Pixel:101001
                     defines:
                         - BACK_LIGHTING
                         - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
+                  - entry: Lighting:Pixel:10001
+                    defines:
+                        - ANISO_LIGHTING
+                  - entry: Lighting:Pixel:801
+                    defines:
+                        - RIM_LIGHTING
+                  - entry: Lighting:Pixel:1801
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                  - entry: Lighting:Pixel:11801
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ANISO_LIGHTING
+                  - entry: Lighting:Pixel:8009
+                    defines:
+                        - PROJECTED_UV
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:9
+                    defines:
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:108009
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:18009
+                    defines:
+                        - PROJECTED_UV
+                        - ANISO_LIGHTING
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:10009
+                    defines:
+                        - ANISO_LIGHTING
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:118009
+                    defines:
+                        - PROJECTED_UV
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:110009
+                    defines:
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:108019
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
                         - DEFERRED
-                  - entry: Lighting:Pixel:B001011
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:100019
+                    defines:
+                        - DO_ALPHA_TEST
+                        - DEFERRED
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:19
+                    defines:
+                        - DEFERRED
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:8019
+                    defines:
+                        - PROJECTED_UV
+                        - DEFERRED
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:118019
+                    defines:
+                        - PROJECTED_UV
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:110019
+                    defines:
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:10019
+                    defines:
+                        - ANISO_LIGHTING
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:18019
+                    defines:
+                        - PROJECTED_UV
+                        - ANISO_LIGHTING
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:1B
+                    defines:
+                        - SKINNED
+                        - DEFERRED
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:1001B
+                    defines:
+                        - SKINNED
+                        - ANISO_LIGHTING
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:11001B
+                    defines:
+                        - SKINNED
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - DEFERRED
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:1000B
+                    defines:
+                        - SKINNED
+                        - ANISO_LIGHTING
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:10000B
+                    defines:
+                        - SKINNED
+                        - DO_ALPHA_TEST
+                        - TRUE_PBR
+                  - entry: Lighting:Pixel:11000B
+                    defines:
+                        - SKINNED
+                        - ANISO_LIGHTING
+                        - DO_ALPHA_TEST
+                        - TRUE_PBR
+                        - GLINT
+                  - entry: Lighting:Pixel:5
+                    defines:
+                        - MODELSPACENORMALS
+                  - entry: Lighting:Pixel:100005
+                    defines:
+                        - MODELSPACENORMALS
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:7
+                    defines:
+                        - SKINNED
+                        - MODELSPACENORMALS
+                  - entry: Lighting:Pixel:100007
+                    defines:
+                        - SKINNED
+                        - MODELSPACENORMALS
+                        - DO_ALPHA_TEST
+                  - entry: Lighting:Pixel:1811
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - DEFERRED
+                  - entry: Lighting:Pixel:100811
+                    defines:
+                        - RIM_LIGHTING
+                        - DO_ALPHA_TEST
+                        - DEFERRED
+                  - entry: Lighting:Pixel:101811
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - DO_ALPHA_TEST
+                        - DEFERRED
+                  - entry: Lighting:Pixel:11811
+                    defines:
+                        - RIM_LIGHTING
+                        - BACK_LIGHTING
+                        - ANISO_LIGHTING
+                        - DEFERRED
+                  - entry: Lighting:Pixel:9011
                     defines:
                         - BACK_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
+                        - PROJECTED_UV
                         - DEFERRED
-                  - entry: Lighting:Pixel:8000011
+                  - entry: Lighting:Pixel:10011
                     defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
+                        - ANISO_LIGHTING
                         - DEFERRED
-                  - entry: Lighting:Pixel:8000031
+                  - entry: Lighting:Pixel:11
                     defines:
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
                         - DEFERRED
-                        - LANDSCAPE_SEAMS
+                  - entry: Lighting:Pixel:1011
+                    defines:
+                        - BACK_LIGHTING
+                        - DEFERRED
+                  - entry: Lighting:Pixel:E108011
+                    defines:
+                        - PROJECTED_UV
+                        - DO_ALPHA_TEST
+                        - MULTI_INDEX
+                        - SPARKLE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:E009011
+                    defines:
+                        - BACK_LIGHTING
+                        - PROJECTED_UV
+                        - MULTI_INDEX
+                        - SPARKLE
+                        - DEFERRED
+                  - entry: Lighting:Pixel:E008011
+                    defines:
+                        - PROJECTED_UV
+                        - MULTI_INDEX
+                        - SPARKLE
+                        - DEFERRED
                   - entry: Lighting:Pixel:6118011
                     defines:
                         - ANISO_LIGHTING
@@ -15384,48 +16464,6 @@ shaders:
                     defines:
                         - PROJECTED_UV
                         - DEFERRED
-                  - entry: Lighting:Pixel:1100011
-                    defines:
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1110011
-                    defines:
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1101011
-                    defines:
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1108011
-                    defines:
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1000011
-                    defines:
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1010011
-                    defines:
-                        - ANISO_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1001011
-                    defines:
-                        - BACK_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1008011
-                    defines:
-                        - PROJECTED_UV
-                        - ENVMAP
-                        - DEFERRED
                   - entry: Lighting:Pixel:109011
                     defines:
                         - BACK_LIGHTING
@@ -15435,30 +16473,6 @@ shaders:
                   - entry: Lighting:Pixel:15
                     defines:
                         - MODELSPACENORMALS
-                        - DEFERRED
-                  - entry: Lighting:Pixel:12040015
-                    defines:
-                        - MODELSPACENORMALS
-                        - WORLD_MAP
-                        - LODLANDSCAPE
-                        - LODLANDNOISE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:12000015
-                    defines:
-                        - MODELSPACENORMALS
-                        - LODLANDSCAPE
-                        - LODLANDNOISE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:9040015
-                    defines:
-                        - MODELSPACENORMALS
-                        - WORLD_MAP
-                        - LODLANDSCAPE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:9000015
-                    defines:
-                        - MODELSPACENORMALS
-                        - LODLANDSCAPE
                         - DEFERRED
                   - entry: Lighting:Pixel:100015
                     defines:
@@ -15480,21 +16494,6 @@ shaders:
                     defines:
                         - SPECULAR
                         - BACK_LIGHTING
-                  - entry: Lighting:Pixel:13000201
-                    defines:
-                        - SPECULAR
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
-                  - entry: Lighting:Pixel:10100201
-                    defines:
-                        - SPECULAR
-                        - DO_ALPHA_TEST
-                        - EYE
-                  - entry: Lighting:Pixel:10000201
-                    defines:
-                        - SPECULAR
-                        - EYE
                   - entry: Lighting:Pixel:E109201
                     defines:
                         - SPECULAR
@@ -15523,44 +16522,6 @@ shaders:
                         - PROJECTED_UV
                         - MULTI_INDEX
                         - SPARKLE
-                  - entry: Lighting:Pixel:C100201
-                    defines:
-                        - SPECULAR
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:C000201
-                    defines:
-                        - SPECULAR
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:B100201
-                    defines:
-                        - SPECULAR
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Pixel:B101201
-                    defines:
-                        - SPECULAR
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Pixel:B000201
-                    defines:
-                        - SPECULAR
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Pixel:B001201
-                    defines:
-                        - SPECULAR
-                        - BACK_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Pixel:8000201
-                    defines:
-                        - SPECULAR
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
                   - entry: Lighting:Pixel:6118201
                     defines:
                         - SPECULAR
@@ -15626,43 +16587,6 @@ shaders:
                     defines:
                         - SPECULAR
                         - PROJECTED_UV
-                  - entry: Lighting:Pixel:1100201
-                    defines:
-                        - SPECULAR
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1110201
-                    defines:
-                        - SPECULAR
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1101201
-                    defines:
-                        - SPECULAR
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1108201
-                    defines:
-                        - SPECULAR
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1000201
-                    defines:
-                        - SPECULAR
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1001201
-                    defines:
-                        - SPECULAR
-                        - BACK_LIGHTING
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1008201
-                    defines:
-                        - SPECULAR
-                        - PROJECTED_UV
-                        - ENVMAP
                   - entry: Lighting:Pixel:110201
                     defines:
                         - SPECULAR
@@ -15687,64 +16611,11 @@ shaders:
                         - SPECULAR
                         - RIM_LIGHTING
                         - BACK_LIGHTING
-                  - entry: Lighting:Pixel:B101A01
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Pixel:B100A01
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Pixel:B001A01
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
                   - entry: Lighting:Pixel:100A01
                     defines:
                         - SPECULAR
                         - RIM_LIGHTING
                         - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:1101A01
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1100A01
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1011A01
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ANISO_LIGHTING
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1001A01
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1000A01
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - ENVMAP
                   - entry: Lighting:Pixel:101A01
                     defines:
                         - SPECULAR
@@ -15779,24 +16650,6 @@ shaders:
                         - SPECULAR
                         - BACK_LIGHTING
                         - DEFERRED
-                  - entry: Lighting:Pixel:13000211
-                    defines:
-                        - SPECULAR
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
-                        - DEFERRED
-                  - entry: Lighting:Pixel:10100211
-                    defines:
-                        - SPECULAR
-                        - DO_ALPHA_TEST
-                        - EYE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:10000211
-                    defines:
-                        - SPECULAR
-                        - EYE
-                        - DEFERRED
                   - entry: Lighting:Pixel:E109211
                     defines:
                         - SPECULAR
@@ -15820,51 +16673,6 @@ shaders:
                         - PROJECTED_UV
                         - MULTI_INDEX
                         - SPARKLE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C100211
-                    defines:
-                        - SPECULAR
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C000211
-                    defines:
-                        - SPECULAR
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B100211
-                    defines:
-                        - SPECULAR
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B101211
-                    defines:
-                        - SPECULAR
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B000211
-                    defines:
-                        - SPECULAR
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B001211
-                    defines:
-                        - SPECULAR
-                        - BACK_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:8000211
-                    defines:
-                        - SPECULAR
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
                         - DEFERRED
                   - entry: Lighting:Pixel:6118211
                     defines:
@@ -15947,56 +16755,6 @@ shaders:
                         - SPECULAR
                         - PROJECTED_UV
                         - DEFERRED
-                  - entry: Lighting:Pixel:1100211
-                    defines:
-                        - SPECULAR
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1110211
-                    defines:
-                        - SPECULAR
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1101211
-                    defines:
-                        - SPECULAR
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1108211
-                    defines:
-                        - SPECULAR
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1000211
-                    defines:
-                        - SPECULAR
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1010211
-                    defines:
-                        - SPECULAR
-                        - ANISO_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1001211
-                    defines:
-                        - SPECULAR
-                        - BACK_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1008211
-                    defines:
-                        - SPECULAR
-                        - PROJECTED_UV
-                        - ENVMAP
-                        - DEFERRED
                   - entry: Lighting:Pixel:109211
                     defines:
                         - SPECULAR
@@ -16020,72 +16778,11 @@ shaders:
                         - RIM_LIGHTING
                         - BACK_LIGHTING
                         - DEFERRED
-                  - entry: Lighting:Pixel:B101A11
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B001A11
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B000A11
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
                   - entry: Lighting:Pixel:100A11
                     defines:
                         - SPECULAR
                         - RIM_LIGHTING
                         - DO_ALPHA_TEST
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1100A11
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1111A11
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ANISO_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1011A11
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ANISO_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1001A11
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - BACK_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1000A11
-                    defines:
-                        - SPECULAR
-                        - RIM_LIGHTING
-                        - ENVMAP
                         - DEFERRED
                   - entry: Lighting:Pixel:101A11
                     defines:
@@ -16162,41 +16859,6 @@ shaders:
                         - SOFT_LIGHTING
                         - PROJECTED_UV
                         - ANISO_LIGHTING
-                  - entry: Lighting:Pixel:10000401
-                    defines:
-                        - SOFT_LIGHTING
-                        - EYE
-                  - entry: Lighting:Pixel:C100401
-                    defines:
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:C108401
-                    defines:
-                        - SOFT_LIGHTING
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:C000401
-                    defines:
-                        - SOFT_LIGHTING
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:C008401
-                    defines:
-                        - SOFT_LIGHTING
-                        - PROJECTED_UV
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:B100401
-                    defines:
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Pixel:B000401
-                    defines:
-                        - SOFT_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
                   - entry: Lighting:Pixel:6100401
                     defines:
                         - SOFT_LIGHTING
@@ -16224,15 +16886,6 @@ shaders:
                     defines:
                         - SOFT_LIGHTING
                         - FACEGEN
-                  - entry: Lighting:Pixel:1100401
-                    defines:
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1000401
-                    defines:
-                        - SOFT_LIGHTING
-                        - ENVMAP
                   - entry: Lighting:Pixel:110401
                     defines:
                         - SOFT_LIGHTING
@@ -16258,17 +16911,6 @@ shaders:
                         - SOFT_LIGHTING
                         - RIM_LIGHTING
                         - BACK_LIGHTING
-                  - entry: Lighting:Pixel:1100C01
-                    defines:
-                        - SOFT_LIGHTING
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1000C01
-                    defines:
-                        - SOFT_LIGHTING
-                        - RIM_LIGHTING
-                        - ENVMAP
                   - entry: Lighting:Pixel:110C01
                     defines:
                         - SOFT_LIGHTING
@@ -16300,49 +16942,6 @@ shaders:
                   - entry: Lighting:Pixel:411
                     defines:
                         - SOFT_LIGHTING
-                        - DEFERRED
-                  - entry: Lighting:Pixel:10100411
-                    defines:
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - EYE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C100411
-                    defines:
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C108411
-                    defines:
-                        - SOFT_LIGHTING
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C000411
-                    defines:
-                        - SOFT_LIGHTING
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C008411
-                    defines:
-                        - SOFT_LIGHTING
-                        - PROJECTED_UV
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B100411
-                    defines:
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B000411
-                    defines:
-                        - SOFT_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
                         - DEFERRED
                   - entry: Lighting:Pixel:6100411
                     defines:
@@ -16377,17 +16976,6 @@ shaders:
                         - SOFT_LIGHTING
                         - DO_ALPHA_TEST
                         - DEFERRED
-                  - entry: Lighting:Pixel:1100411
-                    defines:
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1000411
-                    defines:
-                        - SOFT_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
                   - entry: Lighting:Pixel:108411
                     defines:
                         - SOFT_LIGHTING
@@ -16416,19 +17004,6 @@ shaders:
                         - SOFT_LIGHTING
                         - RIM_LIGHTING
                         - BACK_LIGHTING
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1100C11
-                    defines:
-                        - SOFT_LIGHTING
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1000C11
-                    defines:
-                        - SOFT_LIGHTING
-                        - RIM_LIGHTING
-                        - ENVMAP
                         - DEFERRED
                   - entry: Lighting:Pixel:110C11
                     defines:
@@ -16605,54 +17180,6 @@ shaders:
                         - SOFT_LIGHTING
                         - PROJECTED_UV
                         - ANISO_LIGHTING
-                  - entry: Lighting:Pixel:10100601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - EYE
-                  - entry: Lighting:Pixel:10000601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - EYE
-                  - entry: Lighting:Pixel:C100601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:C108601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:C000601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:C008601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - PROJECTED_UV
-                        - TREE_ANIM
-                  - entry: Lighting:Pixel:B100601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Pixel:B000601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
                   - entry: Lighting:Pixel:6100601
                     defines:
                         - SPECULAR
@@ -16685,17 +17212,6 @@ shaders:
                         - SPECULAR
                         - SOFT_LIGHTING
                         - DO_ALPHA_TEST
-                  - entry: Lighting:Pixel:1100601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                  - entry: Lighting:Pixel:1000601
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - ENVMAP
                   - entry: Lighting:Pixel:110601
                     defines:
                         - SPECULAR
@@ -16731,13 +17247,6 @@ shaders:
                         - SOFT_LIGHTING
                         - RIM_LIGHTING
                         - BACK_LIGHTING
-                  - entry: Lighting:Pixel:1100E01
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
                   - entry: Lighting:Pixel:110E01
                     defines:
                         - SPECULAR
@@ -16775,62 +17284,6 @@ shaders:
                     defines:
                         - SPECULAR
                         - SOFT_LIGHTING
-                        - DEFERRED
-                  - entry: Lighting:Pixel:10100611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - EYE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:10000611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - EYE
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C100611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C108611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - PROJECTED_UV
-                        - DO_ALPHA_TEST
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C000611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:C008611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - PROJECTED_UV
-                        - TREE_ANIM
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B100611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:B000611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
                         - DEFERRED
                   - entry: Lighting:Pixel:6100611
                     defines:
@@ -16877,19 +17330,6 @@ shaders:
                         - SOFT_LIGHTING
                         - DO_ALPHA_TEST
                         - DEFERRED
-                  - entry: Lighting:Pixel:1100611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1000611
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - ENVMAP
-                        - DEFERRED
                   - entry: Lighting:Pixel:108611
                     defines:
                         - SPECULAR
@@ -16916,21 +17356,6 @@ shaders:
                         - SPECULAR
                         - SOFT_LIGHTING
                         - RIM_LIGHTING
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1100E11
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - RIM_LIGHTING
-                        - DO_ALPHA_TEST
-                        - ENVMAP
-                        - DEFERRED
-                  - entry: Lighting:Pixel:1000E11
-                    defines:
-                        - SPECULAR
-                        - SOFT_LIGHTING
-                        - RIM_LIGHTING
-                        - ENVMAP
                         - DEFERRED
                   - entry: Lighting:Pixel:110E11
                     defines:
@@ -17140,12 +17565,6 @@ shaders:
                   - entry: Lighting:Vertex:1
                     defines:
                         - VC
-                  - entry: Lighting:Vertex:13000001
-                    defines:
-                        - VC
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                        - LOD_LAND_BLEND
                   - entry: Lighting:Vertex:48001
                     defines:
                         - VC
@@ -17159,30 +17578,6 @@ shaders:
                     defines:
                         - VC
                         - PROJECTED_UV
-                  - entry: Lighting:Vertex:C008001
-                    defines:
-                        - VC
-                        - PROJECTED_UV
-                        - TREE_ANIM
-                  - entry: Lighting:Vertex:B000001
-                    defines:
-                        - VC
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Vertex:8000001
-                    defines:
-                        - VC
-                        - MULTI_TEXTURE
-                        - LANDSCAPE
-                  - entry: Lighting:Vertex:1008001
-                    defines:
-                        - VC
-                        - PROJECTED_UV
-                        - ENVMAP
-                  - entry: Lighting:Vertex:1000001
-                    defines:
-                        - VC
-                        - ENVMAP
                   - entry: Lighting:Vertex:48000
                     defines:
                         - PROJECTED_UV
@@ -17193,68 +17588,18 @@ shaders:
                   - entry: Lighting:Vertex:8000
                     defines:
                         - PROJECTED_UV
-                  - entry: Lighting:Vertex:B000000
-                    defines:
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
-                  - entry: Lighting:Vertex:1000000
-                    defines:
-                        - ENVMAP
                   - entry: Lighting:Vertex:2
                     defines:
                         - SKINNED
-                  - entry: Lighting:Vertex:10000002
-                    defines:
-                        - SKINNED
-                        - EYE
-                  - entry: Lighting:Vertex:B000002
-                    defines:
-                        - SKINNED
-                        - MULTI_LAYER_PARALLAX
-                        - ENVMAP
                   - entry: Lighting:Vertex:8002
                     defines:
                         - SKINNED
                         - PROJECTED_UV
-                  - entry: Lighting:Vertex:1000002
-                    defines:
-                        - SKINNED
-                        - ENVMAP
-                  - entry: Lighting:Vertex:10000003
-                    defines:
-                        - VC
-                        - SKINNED
-                        - EYE
-                  - entry: Lighting:Vertex:C000003
-                    defines:
-                        - VC
-                        - SKINNED
-                        - TREE_ANIM
                   - entry: Lighting:Vertex:8003
                     defines:
                         - VC
                         - SKINNED
                         - PROJECTED_UV
-                  - entry: Lighting:Vertex:1000003
-                    defines:
-                        - VC
-                        - SKINNED
-                        - ENVMAP
-                  - entry: Lighting:Vertex:12040004
-                    defines:
-                        - MODELSPACENORMALS
-                        - WORLD_MAP
-                        - LODLANDSCAPE
-                        - LODLANDNOISE
-                  - entry: Lighting:Vertex:9040004
-                    defines:
-                        - MODELSPACENORMALS
-                        - WORLD_MAP
-                        - LODLANDSCAPE
-                  - entry: Lighting:Vertex:9000004
-                    defines:
-                        - MODELSPACENORMALS
-                        - LODLANDSCAPE
                   - entry: Lighting:Vertex:5
                     defines:
                         - VC
@@ -17268,6 +17613,7 @@ shaders:
                         - VC
                         - SKINNED
                         - MODELSPACENORMALS
+
     - file: Water.hlsl
       configs:
           PSHADER:
